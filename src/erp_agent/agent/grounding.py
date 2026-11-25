@@ -27,6 +27,15 @@ from openadapt_evals.agents.base import BenchmarkAgent
 logger = logging.getLogger(__name__)
 
 
+def to_pixels(x: float, y: float, size: tuple[int, int]) -> tuple[int, int]:
+    """Normalized 0-1 coordinates -> integer pixel inside an image of ``size`` (width, height)."""
+    width, height = size
+    return (
+        min(max(int(x * width), 0), width - 1),
+        min(max(int(y * height), 0), height - 1),
+    )
+
+
 class OmniParserGrounder(BenchmarkAgent):
     """Grounder that uses OmniParser for element detection + VLM for selection.
 
@@ -35,7 +44,12 @@ class OmniParserGrounder(BenchmarkAgent):
     Flow:
         1. Parse screenshot with OmniParser → get all elements + SOM image
         2. Ask a VLM to pick the element index matching the planner's instruction
-        3. Return a click action at the normalized center of the matched element
+        3. Return a click action at the center of the matched element, in pixels
+
+    Coordinates are integer pixels of the screenshot, not the 0-1 the OpenAdapt framework
+    uses: ``DolibarrAdapter`` takes pixels, and upstream ``PlannerGrounderAgent`` passes the
+    grounder's coordinates through unchanged, so the baseline works without a wrapper.
+    ``raw_action["element_bounds"]`` stays normalized (x, y, w, h), as OmniParser returns it.
 
     Args:
         omniparser_url: URL of the OmniParser server (e.g. "http://localhost:8000"
@@ -113,15 +127,15 @@ class OmniParserGrounder(BenchmarkAgent):
             return self._grounding_failed("no_matching_element", task.instruction)
 
         element = elements[idx]
-        cx, cy = element.center
+        x, y = to_pixels(*element.center, image.size)
         logger.info(
-            "OmniParserGrounder: %r → element[%d] text=%r center=(%.3f, %.3f)",
-            task.instruction, idx, element.text, cx, cy,
+            "OmniParserGrounder: %r → element[%d] text=%r center=(%d, %d)",
+            task.instruction, idx, element.text, x, y,
         )
         return BenchmarkAction(
             type="click",
-            x=cx,
-            y=cy,
+            x=x,
+            y=y,
             raw_action={
                 "element_index": idx,
                 "element_text": element.text,

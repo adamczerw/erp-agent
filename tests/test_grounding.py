@@ -15,7 +15,7 @@ from openadapt_grounding.types import Element
 from PIL import Image
 
 from openadapt_evals.adapters.base import BenchmarkObservation, BenchmarkTask
-from erp_agent.agent.grounding import OmniParserGrounder
+from erp_agent.agent.grounding import OmniParserGrounder, to_pixels
 
 
 def _png_bytes(size=(100, 50)) -> bytes:
@@ -60,11 +60,26 @@ def test_clicks_center_of_selected_element(client, obs):
         action = grounder.act(obs, _task())
 
     assert action.type == "click"
-    assert (action.x, action.y) == pytest.approx((0.6, 0.6))
+    # Center (0.6, 0.6) of a 100x50 screenshot, as integer pixels.
+    assert (action.x, action.y) == (60, 30)
     assert action.raw_action["element_index"] == 1
     assert action.raw_action["element_text"] == "Save"
     # The annotated SOM image is sent to the selector, not the raw screenshot.
     assert vlm.call_args.kwargs["images"] == [base64.b64decode(SOM_B64)]
+
+
+@pytest.mark.parametrize(
+    "x, y, expected",
+    [
+        (0.0, 0.0, (0, 0)),
+        (0.5, 0.5, (640, 400)),
+        (0.9999, 0.9999, (1279, 799)),
+        (1.0, 1.0, (1279, 799)),   # right/bottom edge is clamped onto the screen
+        (-0.1, 1.2, (0, 799)),
+    ],
+)
+def test_to_pixels(x, y, expected):
+    assert to_pixels(x, y, (1280, 800)) == expected
 
 
 def test_retries_once_on_invalid_reply(client, obs):

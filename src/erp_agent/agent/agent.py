@@ -21,22 +21,14 @@ from erp_agent.agent.planner import Planner, PlannerDecision
 logger = logging.getLogger(__name__)
 
 
-def to_pixels(x: float, y: float, viewport: tuple[int, int]) -> tuple[int, int]:
-    """Normalized 0-1 coordinates -> pixel on the screen, clamped to it.
-
-    Grounders return 0-1, the adapter takes pixels (decision of 7.11). Also needed by the
-    wrapper that runs the upstream baseline.
-    """
-    raise NotImplementedError
-
-
 class ErpAgent(BenchmarkAgent):
     """Planner -> (grounder for clicks) -> BenchmarkAction.
 
     Args:
         planner: Decides the next action and keeps the context.
-        grounder: Resolves ``decision.target`` to 0-1 coordinates (``OmniParserGrounder``
-            or any ``BenchmarkAgent`` that returns a click). Must be given exactly when
+        grounder: Resolves ``decision.target`` to a click in pixels (``OmniParserGrounder``
+            or any ``BenchmarkAgent`` that returns a pixel click; upstream grounders that
+            return 0-1 would need converting). Must be given exactly when
             ``planner.grounded`` is True.
     """
 
@@ -90,7 +82,7 @@ class ErpAgent(BenchmarkAgent):
         - ``self.grounder.act(observation, BenchmarkTask("grounder", decision.target, "web"))``
         - returned ``wait`` = grounding failed -> keep ``wait``, feedback
           ``"grounding failed: <raw_action['grounding_failed']>"``
-        - click -> ``to_pixels`` with ``observation.viewport``; keep ``decision.action_type``
+        - click -> the grounder's x, y are already pixels; keep ``decision.action_type``
           (double_click) and the grounder's ``raw_action`` (element index, text, bounds)
         """
         raise NotImplementedError
