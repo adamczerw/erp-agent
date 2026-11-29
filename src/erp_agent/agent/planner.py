@@ -11,7 +11,9 @@ from dataclasses import dataclass
 from typing import Literal, get_args
 
 from openadapt_evals.adapters.base import BenchmarkObservation, BenchmarkTask
-from openadapt_evals.vlm import extract_json, vlm_call
+from openadapt_evals.vlm import extract_json
+
+from erp_agent.agent.llm import call_model
 
 Decision = Literal["COMMAND", "DONE", "FAIL"]
 ActionType = Literal["click", "double_click", "type", "key", "scroll", "wait"]
@@ -159,7 +161,7 @@ class Planner:
 
     Args:
         model: VLM model name.
-        provider: ``vlm_call`` provider, e.g. ``"anthropic"``.
+        provider: ``call_model`` provider: ``"google"`` or a ``vlm_call`` one, e.g. ``"anthropic"``.
         grounded: True when a grounder resolves ``target`` to coordinates; False when the
             planner outputs ``x``, ``y`` itself.
         environment: Environment section added to the system prompt (e.g.
@@ -195,7 +197,7 @@ class Planner:
     def plan(self, observation: BenchmarkObservation, task: BenchmarkTask) -> PlannerDecision:
         """Decide the next action. An unusable response becomes a ``wait`` with the reason in ``invalid``."""
         system, prompt = self._build_prompt(task, observation.viewport)
-        raw = vlm_call(
+        raw = call_model(
             prompt,
             images=[observation.screenshot],
             system=system,

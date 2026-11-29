@@ -110,7 +110,7 @@ def test_parse_ungrounded_click_rejects_bad_pixels(x, y):
 
 
 class FakeVlm:
-    """Stands in for vlm_call: records the call and returns a fixed response."""
+    """Stands in for call_model: records the call and returns a fixed response."""
 
     def __init__(self, response):
         self.response = response
@@ -126,7 +126,7 @@ OBSERVATION = BenchmarkObservation(screenshot=b"png", viewport=SCREEN)
 
 def test_plan_calls_the_vlm_with_prompt_and_screenshot(monkeypatch):
     vlm = FakeVlm(_response(decision="COMMAND", action_type="click", target="Save"))
-    monkeypatch.setattr(planner_module, "vlm_call", vlm)
+    monkeypatch.setattr(planner_module, "call_model", vlm)
     planner = Planner("model-x", provider="anthropic", max_tokens=777)
 
     decision = planner.plan(OBSERVATION, TASK)
@@ -142,7 +142,7 @@ def test_plan_calls_the_vlm_with_prompt_and_screenshot(monkeypatch):
 
 def test_plan_turns_an_unusable_response_into_wait_once(monkeypatch):
     vlm = FakeVlm(_response(decision="COMMAND", action_type="click"))
-    monkeypatch.setattr(planner_module, "vlm_call", vlm)
+    monkeypatch.setattr(planner_module, "call_model", vlm)
 
     decision = Planner("m").plan(OBSERVATION, TASK)
 

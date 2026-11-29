@@ -12,6 +12,8 @@ dependencies = [
     "numpy",
     "websockets>=13",
     "cryptography>=43",
+    "google-genai>=1.0.0",
+    "google-auth",
 ]
 
 [project.optional-dependencies]
