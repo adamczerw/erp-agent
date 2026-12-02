@@ -17,6 +17,8 @@ import re
 import time
 from pathlib import Path
 
+import requests
+
 from openadapt_evals.adapters.base import (
     BenchmarkAction,
     BenchmarkObservation,
@@ -34,6 +36,12 @@ def to_pixels(x: float, y: float, size: tuple[int, int]) -> tuple[int, int]:
         min(max(int(x * width), 0), width - 1),
         min(max(int(y * height), 0), height - 1),
     )
+
+
+class GroundingServiceError(Exception):
+    """OmniParser or its input is unavailable. The runner reads ``error_type``."""
+
+    error_type = "infrastructure"
 
 
 class OmniParserGrounder(BenchmarkAgent):
@@ -96,10 +104,12 @@ class OmniParserGrounder(BenchmarkAgent):
         """Ground the planner's instruction to a click coordinate.
 
         ``task.instruction`` is the planner's ``target_description``.
+
+        Raises:
+            GroundingServiceError: OmniParser failed or there is no screenshot.
         """
         if not observation.screenshot:
-            logger.warning("No screenshot in observation")
-            return self._grounding_failed("no_screenshot", task.instruction)
+            raise GroundingServiceError("no screenshot in observation")
 
         from PIL import Image
 
@@ -107,9 +117,8 @@ class OmniParserGrounder(BenchmarkAgent):
 
         try:
             result = self._client.parse_with_metadata(image)
-        except Exception as exc:  # noqa: BLE001 - any parser failure -> no-op action
-            logger.error("OmniParser call failed: %s", exc)
-            return self._grounding_failed("omniparser_error", task.instruction)
+        except requests.RequestException as exc:
+            raise GroundingServiceError(f"OmniParser call failed: {exc}") from exc
 
         elements = result["elements"]
         som_b64 = result.get("som_image_base64")

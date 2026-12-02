@@ -8,6 +8,7 @@ import json
 from unittest.mock import MagicMock, patch
 
 import pytest
+import requests
 
 pytest.importorskip("openadapt_grounding")
 
@@ -15,7 +16,7 @@ from openadapt_grounding.types import Element
 from PIL import Image
 
 from openadapt_evals.adapters.base import BenchmarkObservation, BenchmarkTask
-from erp_agent.agent.grounding import OmniParserGrounder, to_pixels
+from erp_agent.agent.grounding import GroundingServiceError, OmniParserGrounder, to_pixels
 
 
 def _png_bytes(size=(100, 50)) -> bytes:
@@ -102,21 +103,27 @@ def test_no_match_returns_wait(client, obs, replies):
     assert action.raw_action["grounding_failed"] == "no_matching_element"
 
 
-def test_omniparser_error_returns_wait(client, obs):
-    client.parse_with_metadata.side_effect = ConnectionError("down")
+@pytest.mark.parametrize("error", [requests.ConnectionError("down"), requests.Timeout("slow"), requests.HTTPError("500")])
+def test_omniparser_error_is_infrastructure(client, obs, error):
+    client.parse_with_metadata.side_effect = error
     grounder = OmniParserGrounder("http://localhost:8000")
-    action = grounder.act(obs, _task())
+    with pytest.raises(GroundingServiceError, match="OmniParser call failed") as exc_info:
+        grounder.act(obs, _task())
 
-    assert action.type == "wait"
-    assert action.raw_action["grounding_failed"] == "omniparser_error"
+    assert exc_info.value.error_type == "infrastructure"
 
 
-def test_no_screenshot_returns_wait(client):
+def test_code_errors_are_not_hidden(client, obs):
+    client.parse_with_metadata.side_effect = KeyError("bug")
     grounder = OmniParserGrounder("http://localhost:8000")
-    action = grounder.act(BenchmarkObservation(screenshot=None), _task())
+    with pytest.raises(KeyError):
+        grounder.act(obs, _task())
 
-    assert action.type == "wait"
-    assert action.raw_action["grounding_failed"] == "no_screenshot"
+
+def test_no_screenshot_is_infrastructure(client):
+    grounder = OmniParserGrounder("http://localhost:8000")
+    with pytest.raises(GroundingServiceError, match="no screenshot"):
+        grounder.act(BenchmarkObservation(screenshot=None), _task())
 
 
 def test_no_elements_returns_wait(client, obs):

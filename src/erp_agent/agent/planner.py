@@ -40,14 +40,31 @@ class PlannerDecision:
     raw: str = ""                          # raw model output
     invalid: str | None = None             # why the response was unusable; the decision is then a wait
 
+    def describe(self) -> str:
+        """The decision in one line, e.g. ``type "Acme\\n"``. Text and targets are JSON-quoted."""
+        if self.decision != "COMMAND":
+            return self.decision
+        action = self.action_type
+        if action in ("click", "double_click"):
+            if self.target is not None:
+                return f"{action} {json.dumps(self.target)}"
+            return f"{action} ({self.x}, {self.y})"
+        if action == "type":
+            return f"type {json.dumps(self.text)}"
+        if action == "key":
+            return "key " + "+".join([*(self.modifiers or []), self.key])
+        if action == "scroll":
+            return f"scroll {self.scroll_direction}"
+        return str(action)
+
 
 @dataclass
 class StepRecord:
     """One history entry: what the planner decided and what actually happened."""
 
     decision: PlannerDecision
-    executed: str                # e.g. "click (70, 233)"
-    feedback: str | None = None  # e.g. "grounding failed: ...", "invalid output: ..."
+    actually_executed: str | None = None  # only when it differs from the decision, e.g. "click (70, 233)"
+    feedback: str | None = None           # e.g. "grounding failed: ...", "invalid output: ..."
 
 
 # The system prompt sections go through str.format(width=..., height=...): double literal braces.
@@ -126,8 +143,9 @@ option, close it, or press Escape).
 - Use the shift modifier only for Shift+Tab (previous field). Other Shift combinations \
 (e.g. Ctrl+Shift+digit, Shift+F5) may not reach the application; capital letters go \
 through type.
-- History entries can carry feedback such as "grounding failed" or "invalid output". Take \
-it into account in your next decision.
+- In the history, "-> ..." shows what actually ran when it differs from your decision, e.g. \
+the element a click actually hit. Entries can also carry feedback in parentheses, such as \
+"grounding failed" or "invalid output". Take both into account in your next decision.
 - DONE: only when the screenshot shows that the task is complete, e.g. the saved record \
 with the requested values. If saving showed an error, fix it instead.
 - FAIL: only when the task cannot be completed (e.g. information it needs is missing or the \
@@ -211,9 +229,18 @@ class Planner:
         except ValueError as e:
             return self._invalid(raw, str(e))
 
-    def record(self, decision: PlannerDecision, executed: str, feedback: str | None = None) -> None:
-        """Append what actually happened to the history."""
-        self.history.append(StepRecord(decision, executed, feedback))
+    def record(
+        self,
+        decision: PlannerDecision,
+        actually_executed: str | None = None,
+        feedback: str | None = None,
+    ) -> None:
+        """Append a step to the history.
+
+        ``actually_executed`` is given only when something other than the decision ran, e.g.
+        the grounder's pixels (``"click (70, 233)"``) or ``"wait"`` after a failed grounding.
+        """
+        self.history.append(StepRecord(decision, actually_executed, feedback))
 
     def add_feedback(self, feedback: str) -> None:
         """Attach feedback to the last step, e.g. an ``action_error`` reported one step late.
@@ -248,19 +275,17 @@ class Planner:
 
     def _format_history(self) -> str:
         """Last ``max_history`` steps as numbered lines, e.g.
-        ``3. click "New Third Party" -> click (70, 233)`` or
+        ``3. click "New Third Party" -> click (70, 233) on "New Third Party"`` or
         ``4. click "Save" -> wait (grounding failed: no matching element)``.
 
-        Numbers count from the start of the task. "-> executed" is shown only when it
-        differs from the decision.
+        Numbers count from the start of the task. "-> ..." is the step's ``actually_executed``.
         """
         start = max(len(self.history) - self.max_history, 0)
         lines = [f"({start} earlier steps not shown)"] if start else []
         for number, step in enumerate(self.history[start:], start=start + 1):
-            intent = _describe(step.decision)
-            line = f"{number}. {intent}"
-            if step.executed != intent:
-                line += f" -> {step.executed}"
+            line = f"{number}. {step.decision.describe()}"
+            if step.actually_executed:
+                line += f" -> {step.actually_executed}"
             if step.feedback:
                 line += f" ({step.feedback})"
             lines.append(line)
@@ -352,24 +377,6 @@ class Planner:
             raw=raw,
             invalid=f"invalid output: {reason}",
         )
-
-
-def _describe(decision: PlannerDecision) -> str:
-    """The decision in one line, e.g. ``type "Acme\\n"``. Text and targets are JSON-quoted."""
-    if decision.decision != "COMMAND":
-        return decision.decision
-    action = decision.action_type
-    if action in ("click", "double_click"):
-        if decision.target is not None:
-            return f"{action} {json.dumps(decision.target)}"
-        return f"{action} ({decision.x}, {decision.y})"
-    if action == "type":
-        return f"type {json.dumps(decision.text)}"
-    if action == "key":
-        return "key " + "+".join([*(decision.modifiers or []), decision.key])
-    if action == "scroll":
-        return f"scroll {decision.scroll_direction}"
-    return str(action)
 
 
 def _normalized(value) -> str:

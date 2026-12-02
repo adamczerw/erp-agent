@@ -194,11 +194,11 @@ def _command(action_type, **fields):
 def test_history_lines_describe_decision_execution_and_feedback():
     planner = Planner("m")
     planner.record(_command("click", target="New Third Party"), "click (70, 233)")
-    planner.record(_command("type", text='A "B"\n'), 'type "A \\"B\\"\\n"')
-    planner.record(_command("key", key="a", modifiers=["ctrl"]), "key ctrl+a")
-    planner.record(_command("scroll", scroll_direction="down"), "scroll down")
+    planner.record(_command("type", text='A "B"\n'))
+    planner.record(_command("key", key="a", modifiers=["ctrl"]))
+    planner.record(_command("scroll", scroll_direction="down"))
     planner.record(_command("click", target="Save"), "wait", "grounding failed: no matching element")
-    planner.record(planner_module.PlannerDecision("DONE", "r"), "done")
+    planner.record(planner_module.PlannerDecision("DONE", "r"))
 
     assert planner._format_history().splitlines() == [
         '1. click "New Third Party" -> click (70, 233)',
@@ -206,28 +206,28 @@ def test_history_lines_describe_decision_execution_and_feedback():
         "3. key ctrl+a",
         "4. scroll down",
         '5. click "Save" -> wait (grounding failed: no matching element)',
-        "6. DONE -> done",
+        "6. DONE",
     ]
 
 
 def test_history_shows_only_the_last_steps_with_their_numbers():
     planner = Planner("m", max_history=2)
     for _ in range(5):
-        planner.record(_command("wait"), "wait")
+        planner.record(_command("wait"))
     assert planner._format_history().splitlines() == ["(3 earlier steps not shown)", "4. wait", "5. wait"]
 
 
 def test_invalid_output_shows_its_reason():
     planner = Planner("m")
     invalid = Planner._invalid("raw", "click needs a non-empty 'target'")
-    planner.record(invalid, "wait", invalid.invalid)
+    planner.record(invalid, feedback=invalid.invalid)
     assert planner._format_history() == "1. wait (invalid output: click needs a non-empty 'target')"
 
 
 def test_add_feedback_goes_to_the_last_step():
     planner = Planner("m")
     planner.add_feedback("ignored: no step yet")
-    planner.record(_command("key", key="F13"), "key F13")
+    planner.record(_command("key", key="F13"))
     planner.add_feedback("unknown key name: 'F13'")
     planner.add_feedback("second note")
     assert planner.history[-1].feedback == "unknown key name: 'F13'; second note"

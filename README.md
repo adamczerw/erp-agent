@@ -40,4 +40,5 @@ uv pip install --no-deps -e "./erp-agent[dev]"
 pytest erp-agent/tests
 ```
 
-API keys go in `.env` (not committed).
+API keys go in `.env` (not committed). Google models use a service account key: put its path in
+`.env` as `GOOGLE_APPLICATION_CREDENTIALS` (keep the key outside the repo).
