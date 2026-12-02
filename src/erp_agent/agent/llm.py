@@ -136,7 +136,7 @@ def _call_gemini(
         # thinking is billed as output
         output_tokens = (usage.candidates_token_count or 0) + thinking_tokens
         cost = get_cost_tracker().track_api_call(model, input_tokens, output_tokens, label=cost_label)
-        _log_usage(model, cost_label, input_tokens, output_tokens, thinking_tokens, cost)
+        _log_usage(model, cost_label, thinking_level, input_tokens, output_tokens, thinking_tokens, cost)
 
     finish = resp.candidates[0].finish_reason if resp.candidates else None
     if finish != types.FinishReason.STOP:
@@ -145,12 +145,14 @@ def _call_gemini(
 
 
 def _log_usage(
-    model: str, label: str, input_tokens: int, output_tokens: int, thinking_tokens: int, cost: float,
+    model: str, label: str, thinking_level: str | None,
+    input_tokens: int, output_tokens: int, thinking_tokens: int, cost: float,
 ) -> None:
     record = {
         "time": datetime.now().isoformat(timespec="seconds"),
         "model": model,
         "label": label,
+        "thinking_level": thinking_level,  # null: the model's default
         "input_tokens": input_tokens,
         "output_tokens": output_tokens,
         "thinking_tokens": thinking_tokens,
@@ -161,13 +163,16 @@ def _log_usage(
         f.write(json.dumps(record) + "\n")
 
 
-def usage_totals() -> dict[str, dict[str, float]]:
-    """Calls, tokens and cost per model from ``USAGE_LOG``."""
-    totals: dict[str, dict[str, float]] = defaultdict(lambda: defaultdict(float))
+def usage_totals() -> dict[tuple[str, str], dict[str, float]]:
+    """Calls, tokens and cost per (model, thinking level) from ``USAGE_LOG``.
+
+    The level is ``"default"`` when it wasn't set (also in records from before it was logged).
+    """
+    totals: dict[tuple[str, str], dict[str, float]] = defaultdict(lambda: defaultdict(float))
     if USAGE_LOG.exists():
         for line in USAGE_LOG.read_text().splitlines():
             r = json.loads(line)
-            t = totals[r["model"]]
+            t = totals[r["model"], r.get("thinking_level") or "default"]
             t["calls"] += 1
             for k in ("input_tokens", "output_tokens", "thinking_tokens", "cost_usd"):
                 t[k] += r[k]
@@ -197,9 +202,9 @@ def _warn_if_unpriced(model: str) -> None:
 
 if __name__ == "__main__":
     totals = usage_totals()
-    for model, t in totals.items():
+    for (model, level), t in totals.items():
         print(
-            f"{model}: {t['calls']:.0f} calls, {t['input_tokens']:.0f} in, "
+            f"{model} thinking={level}: {t['calls']:.0f} calls, {t['input_tokens']:.0f} in, "
             f"{t['output_tokens']:.0f} out ({t['thinking_tokens']:.0f} thinking), ${t['cost_usd']:.4f}"
         )
     print(f"total: ${sum(t['cost_usd'] for t in totals.values()):.4f}")

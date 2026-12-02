@@ -19,6 +19,7 @@ Decision = Literal["COMMAND", "DONE", "FAIL"]
 ActionType = Literal["click", "double_click", "type", "key", "scroll", "wait"]
 MODIFIERS = ("ctrl", "alt", "shift")
 SCROLL_DIRECTIONS = ("up", "down")
+MAX_TOKENS = 4096  # response limit; for Gemini it includes thinking tokens
 
 
 @dataclass
@@ -186,7 +187,7 @@ class Planner:
             ``ENVIRONMENT_DOLIBARR``), or None.
         demo: Demo text included in every prompt, or None.
         max_history: Number of recent steps shown in the prompt.
-        max_tokens: Response limit.
+        thinking_level: Google only, e.g. ``"low"``; None for the model's default.
     """
 
     def __init__(
@@ -197,7 +198,7 @@ class Planner:
         environment: str | None = None,
         demo: str | None = None,
         max_history: int = 10,
-        max_tokens: int = 1024,
+        thinking_level: str | None = None,
     ):
         self.model = model
         self.provider = provider
@@ -205,7 +206,7 @@ class Planner:
         self.environment = environment
         self.demo = demo
         self.max_history = max_history
-        self.max_tokens = max_tokens
+        self.thinking_level = thinking_level
         self.history: list[StepRecord] = []
 
     def reset(self) -> None:
@@ -221,7 +222,8 @@ class Planner:
             system=system,
             model=self.model,
             provider=self.provider,
-            max_tokens=self.max_tokens,
+            max_tokens=MAX_TOKENS,
+            thinking_level=self.thinking_level,
             cost_label="planner",
         )
         try:

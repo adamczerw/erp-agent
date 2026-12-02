@@ -127,7 +127,7 @@ OBSERVATION = BenchmarkObservation(screenshot=b"png", viewport=SCREEN)
 def test_plan_calls_the_vlm_with_prompt_and_screenshot(monkeypatch):
     vlm = FakeVlm(_response(decision="COMMAND", action_type="click", target="Save"))
     monkeypatch.setattr(planner_module, "call_model", vlm)
-    planner = Planner("model-x", provider="anthropic", max_tokens=777)
+    planner = Planner("model-x", provider="anthropic")
 
     decision = planner.plan(OBSERVATION, TASK)
 
@@ -136,8 +136,18 @@ def test_plan_calls_the_vlm_with_prompt_and_screenshot(monkeypatch):
     system, prompt = planner._build_prompt(TASK, SCREEN)
     assert (call["prompt"], call["system"]) == (prompt, system)
     assert call["images"] == [b"png"]
-    assert (call["model"], call["provider"], call["max_tokens"]) == ("model-x", "anthropic", 777)
+    assert (call["model"], call["provider"], call["max_tokens"]) == ("model-x", "anthropic", planner_module.MAX_TOKENS)
     assert call["cost_label"] == "planner"
+
+
+@pytest.mark.parametrize("thinking_level", [None, "low", "high"])
+def test_plan_passes_thinking_level(monkeypatch, thinking_level):
+    vlm = FakeVlm(_response(decision="DONE"))
+    monkeypatch.setattr(planner_module, "call_model", vlm)
+
+    Planner("gemini-x", provider="google", thinking_level=thinking_level).plan(OBSERVATION, TASK)
+
+    assert vlm.calls[0]["thinking_level"] == thinking_level
 
 
 def test_plan_turns_an_unusable_response_into_wait_once(monkeypatch):

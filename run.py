@@ -1,6 +1,7 @@
 import argparse
 import logging
 import os
+from datetime import datetime
 
 from dotenv import load_dotenv
 from openadapt_evals.adapters.base import BenchmarkAction
@@ -8,6 +9,8 @@ from openadapt_evals.agents.scripted_agent import ScriptedAgent
 from openadapt_evals.benchmarks.runner import EvaluationConfig, compute_metrics, evaluate_agent_on_benchmark
 
 from erp_agent.adapter.adapter import DolibarrAdapter
+from erp_agent.agent.agent import ErpAgent
+from erp_agent.agent.planner import ENVIRONMENT_DOLIBARR, Planner
 from erp_agent.desktop.browser import Browser
 from erp_agent.desktop.vnc_desktop import VncDesktop
 from erp_agent.dolibarr.dolibarr import Dolibarr
@@ -28,16 +31,42 @@ SCRIPTS = {
 
 parser = argparse.ArgumentParser()
 parser.add_argument("address")
-parser.add_argument("--task", default="terminal-hello", choices=SCRIPTS)
-parser.add_argument("--no-actions", action="store_true", help="send done at once (the task must fail)")
+parser.add_argument("--task", default="terminal-hello")
+parser.add_argument("--agent", default="scripted", choices=["scripted", "erp"])
+parser.add_argument("--no-actions", action="store_true", help="scripted: send done at once (the task must fail)")
+parser.add_argument("--model", default="gemini-4-neon", help="erp: planner model")
+parser.add_argument("--provider", default="google", help="erp: planner provider")
+parser.add_argument(
+    "--thinking-level", choices=["minimal", "low", "medium", "high"],
+    help="erp, Google models only (default: the model's own)",
+)
 args = parser.parse_args()
+if args.agent == "scripted" and not args.no_actions and args.task not in SCRIPTS:
+    parser.error(f"no script for task {args.task!r}")
+if args.thinking_level and args.provider != "google":
+    parser.error("--thinking-level works only with --provider google")
 
 load_dotenv()
 logging.basicConfig(level=logging.INFO)
 
-agent = ScriptedAgent([] if args.no_actions else SCRIPTS[args.task])
-run_name = args.task + ("-no-actions" if args.no_actions else "")
-config = EvaluationConfig(output_dir="data/runs", run_name=run_name, enable_live_tracking=False)
+if args.agent == "scripted":
+    agent = ScriptedAgent([] if args.no_actions else SCRIPTS[args.task])
+    model_id = "scripted"
+    run_name = args.task + ("-no-actions" if args.no_actions else "")
+else:
+    agent = ErpAgent(Planner(
+        args.model,
+        provider=args.provider,
+        grounded=False,
+        environment=ENVIRONMENT_DOLIBARR,
+        thinking_level=args.thinking_level,
+    ))
+    # The run directory is overwritten when the name repeats, so it holds the settings and the time.
+    model_id = f"{args.model}-thinking_{args.thinking_level or 'default'}"
+    run_name = f"{args.task}-erp-{model_id}-{datetime.now():%Y%m%d_%H%M%S}"
+config = EvaluationConfig(
+    output_dir="data/runs", run_name=run_name, model_id=model_id, enable_live_tracking=False,
+)
 
 with VncDesktop(args.address, os.environ["VNC_PASSWORD"]) as desktop:
     # Tasks with an evaluation_spec are checked in the Dolibarr DB, so they need the backend
