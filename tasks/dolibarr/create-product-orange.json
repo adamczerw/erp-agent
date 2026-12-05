@@ -1,0 +1,25 @@
+{
+  "task_id": "create-product-orange",
+  "instruction": "Create a product with reference \"ORANGE-01\", label \"Orange\" and selling price 0.80.",
+  "domain": "web",
+  "initial_state_ref": "http://host.docker.internal/",
+  "time_limit_steps": 15,
+  "raw_config": {
+    "difficulty": "easy",
+    "module": "product",
+    "key": "E1"
+  },
+  "evaluation_spec": {
+    "checks": [
+      {
+        "name": "product_created",
+        "sql": "SELECT COUNT(*) FROM llx_product WHERE BINARY ref = 'ORANGE-01' AND BINARY label = 'Orange' AND price = 0.80 AND fk_product_type = 0",
+        "expected": "1"
+      }
+    ],
+    "expected_row_deltas": {
+      "llx_product": 1,
+      "llx_product_price": 1
+    }
+  }
+}

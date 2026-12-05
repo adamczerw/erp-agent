@@ -22,11 +22,6 @@ SCRIPTS = {
         BenchmarkAction("wait"),
         BenchmarkAction("type", text="echo hello world\n"),
     ],
-    "create-thirdparty-name-only": [
-        BenchmarkAction("click", x=113, y=80),     # top menu: Third parties
-        BenchmarkAction("click", x=70, y=233),     # left menu: New Third Party
-        BenchmarkAction("type", text="Nvidia\n"),  # name field has autofocus, Enter submits
-    ],
 }
 
 parser = argparse.ArgumentParser()

@@ -238,3 +238,4 @@ environment/bench/baseline/
 /dev.sh
 scripts
 uv.lock
+archive

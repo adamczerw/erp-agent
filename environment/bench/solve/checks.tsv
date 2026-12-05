@@ -1,0 +1,22 @@
+E1	product_created	SELECT COUNT(*) FROM llx_product WHERE BINARY ref = 'ORANGE-01' AND BINARY label = 'Orange' AND price = 0.80 AND fk_product_type = 0	1
+E2	phone_set	SELECT COUNT(*) FROM llx_societe WHERE rowid = 11 AND REPLACE(REPLACE(phone, ' ', ''), '-', '') = '+48615550123'	1
+E2	rest_intact	SELECT COUNT(*) FROM llx_societe WHERE rowid = 11 AND BINARY nom = 'Warta Wholesale' AND email = 'office@warta-wholesale.example' AND town = 'Poznan' AND client = 2 AND code_client = 'CU2612-00011'	1
+E3	warehouse_created	SELECT COUNT(*) FROM llx_entrepot WHERE BINARY ref = 'Online' AND town = 'Poznan' AND statut = 1	1
+M1	acme_created	SELECT COUNT(*) FROM llx_societe WHERE BINARY nom = 'Acme Ltd' AND zip = '30-001' AND town = 'Krakow' AND email = 'contact@acme.example' AND client = 1 AND fournisseur = 0	1
+M2	banana_main_125	SELECT reel FROM llx_product_stock WHERE fk_product = 1 AND fk_entrepot = 1	125
+M2	movement_plus_25	SELECT COUNT(*) FROM llx_stock_mouvement WHERE fk_product = 1 AND fk_entrepot = 1 AND value = 25	1
+M2	baby_banana_intact	SELECT reel FROM llx_product_stock WHERE fk_product = 5 AND fk_entrepot = 1	80
+M3	apple_main_40	SELECT reel FROM llx_product_stock WHERE fk_product = 2 AND fk_entrepot = 1	40
+M3	apple_store_30	SELECT reel FROM llx_product_stock WHERE fk_product = 2 AND fk_entrepot = 2	30
+M3	two_movements	SELECT COUNT(*) FROM llx_stock_mouvement WHERE fk_product = 2 AND ((fk_entrepot = 1 AND value = -10) OR (fk_entrepot = 2 AND value = 10))	2
+M3	green_apple_intact	SELECT COUNT(*) FROM llx_product_stock WHERE fk_product = 3 AND ((fk_entrepot = 1 AND reel = 120) OR (fk_entrepot = 2 AND reel = 30))	2
+H1	order_validated	SELECT COUNT(*) FROM llx_commande WHERE rowid > 1 AND fk_soc = 1 AND fk_statut = 1 AND total_ht = 3.00	1
+H1	three_bananas	SELECT COUNT(*) FROM llx_commandedet d JOIN llx_commande c ON c.rowid = d.fk_commande WHERE c.rowid > 1 AND d.fk_product = 1 AND d.qty = 3	1
+H1	no_other_lines	SELECT COUNT(*) FROM llx_commandedet WHERE fk_commande > 1	1
+H2	invoice_validated	SELECT COUNT(*) FROM llx_facture WHERE rowid > 2 AND fk_soc = 3 AND type = 0 AND fk_statut = 1 AND total_ht = 10.80	1
+H2	lines	SELECT COUNT(*) FROM llx_facturedet WHERE fk_facture > 2 AND ((fk_product = 6 AND qty = 10) OR (fk_product = 11 AND qty = 4))	2
+H2	no_other_lines	SELECT COUNT(*) FROM llx_facturedet WHERE fk_facture > 2	2
+H3	customer_created	SELECT COUNT(*) FROM llx_societe WHERE rowid > 51 AND BINARY nom = 'Fresh Market Ltd' AND town = 'Gdynia' AND client IN (1, 3)	1
+H3	order_validated	SELECT COUNT(*) FROM llx_commande c JOIN llx_societe s ON s.rowid = c.fk_soc WHERE c.rowid > 1 AND BINARY s.nom = 'Fresh Market Ltd' AND c.fk_statut = 1 AND c.total_ht = 5.00	1
+H3	twenty_carrots	SELECT COUNT(*) FROM llx_commandedet d JOIN llx_commande c ON c.rowid = d.fk_commande WHERE c.rowid > 1 AND d.fk_product = 14 AND d.qty = 20	1
+H3	no_other_lines	SELECT COUNT(*) FROM llx_commandedet WHERE fk_commande > 1	1

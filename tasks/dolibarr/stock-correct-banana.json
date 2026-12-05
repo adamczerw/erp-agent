@@ -1,0 +1,34 @@
+{
+  "task_id": "stock-correct-banana",
+  "instruction": "Increase the stock of the product \"Banana\" in \"Main warehouse\" by 25.",
+  "domain": "web",
+  "initial_state_ref": "http://host.docker.internal/",
+  "time_limit_steps": 20,
+  "raw_config": {
+    "difficulty": "medium",
+    "module": "stock",
+    "key": "M2"
+  },
+  "evaluation_spec": {
+    "checks": [
+      {
+        "name": "banana_main_125",
+        "sql": "SELECT reel FROM llx_product_stock WHERE fk_product = 1 AND fk_entrepot = 1",
+        "expected": "125"
+      },
+      {
+        "name": "movement_plus_25",
+        "sql": "SELECT COUNT(*) FROM llx_stock_mouvement WHERE fk_product = 1 AND fk_entrepot = 1 AND value = 25",
+        "expected": "1"
+      },
+      {
+        "name": "baby_banana_intact",
+        "sql": "SELECT reel FROM llx_product_stock WHERE fk_product = 5 AND fk_entrepot = 1",
+        "expected": "80"
+      }
+    ],
+    "expected_row_deltas": {
+      "llx_stock_mouvement": 1
+    }
+  }
+}

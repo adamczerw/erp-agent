@@ -1,0 +1,24 @@
+{
+  "task_id": "create-warehouse-online",
+  "instruction": "Create a warehouse with reference \"Online\" and town \"Poznan\".",
+  "domain": "web",
+  "initial_state_ref": "http://host.docker.internal/",
+  "time_limit_steps": 15,
+  "raw_config": {
+    "difficulty": "easy",
+    "module": "stock",
+    "key": "E3"
+  },
+  "evaluation_spec": {
+    "checks": [
+      {
+        "name": "warehouse_created",
+        "sql": "SELECT COUNT(*) FROM llx_entrepot WHERE BINARY ref = 'Online' AND town = 'Poznan' AND statut = 1",
+        "expected": "1"
+      }
+    ],
+    "expected_row_deltas": {
+      "llx_entrepot": 1
+    }
+  }
+}

@@ -1,0 +1,39 @@
+{
+  "task_id": "stock-transfer-apple",
+  "instruction": "Transfer 10 units of the product \"Apple\" from \"Main warehouse\" to \"Store\".",
+  "domain": "web",
+  "initial_state_ref": "http://host.docker.internal/",
+  "time_limit_steps": 20,
+  "raw_config": {
+    "difficulty": "medium",
+    "module": "stock",
+    "key": "M3"
+  },
+  "evaluation_spec": {
+    "checks": [
+      {
+        "name": "apple_main_40",
+        "sql": "SELECT reel FROM llx_product_stock WHERE fk_product = 2 AND fk_entrepot = 1",
+        "expected": "40"
+      },
+      {
+        "name": "apple_store_30",
+        "sql": "SELECT reel FROM llx_product_stock WHERE fk_product = 2 AND fk_entrepot = 2",
+        "expected": "30"
+      },
+      {
+        "name": "two_movements",
+        "sql": "SELECT COUNT(*) FROM llx_stock_mouvement WHERE fk_product = 2 AND ((fk_entrepot = 1 AND value = -10) OR (fk_entrepot = 2 AND value = 10))",
+        "expected": "2"
+      },
+      {
+        "name": "green_apple_intact",
+        "sql": "SELECT COUNT(*) FROM llx_product_stock WHERE fk_product = 3 AND ((fk_entrepot = 1 AND reel = 120) OR (fk_entrepot = 2 AND reel = 30))",
+        "expected": "2"
+      }
+    ],
+    "expected_row_deltas": {
+      "llx_stock_mouvement": 2
+    }
+  }
+}

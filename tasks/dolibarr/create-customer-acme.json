@@ -1,0 +1,25 @@
+{
+  "task_id": "create-customer-acme",
+  "instruction": "Create a customer \"Acme Ltd\" with zip code \"30-001\", town \"Krakow\" and email \"contact@acme.example\".",
+  "domain": "web",
+  "initial_state_ref": "http://host.docker.internal/",
+  "time_limit_steps": 20,
+  "raw_config": {
+    "difficulty": "medium",
+    "module": "societe",
+    "key": "M1"
+  },
+  "evaluation_spec": {
+    "checks": [
+      {
+        "name": "acme_created",
+        "sql": "SELECT COUNT(*) FROM llx_societe WHERE BINARY nom = 'Acme Ltd' AND zip = '30-001' AND town = 'Krakow' AND email = 'contact@acme.example' AND client = 1 AND fournisseur = 0",
+        "expected": "1"
+      }
+    ],
+    "expected_row_deltas": {
+      "llx_societe": 1,
+      "llx_societe_commerciaux": 1
+    }
+  }
+}

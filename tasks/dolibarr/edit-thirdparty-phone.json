@@ -1,0 +1,27 @@
+{
+  "task_id": "edit-thirdparty-phone",
+  "instruction": "Change the phone number of the third party \"Warta Wholesale\" to \"+48 61 555 01 23\".",
+  "domain": "web",
+  "initial_state_ref": "http://host.docker.internal/",
+  "time_limit_steps": 15,
+  "raw_config": {
+    "difficulty": "easy",
+    "module": "societe",
+    "key": "E2"
+  },
+  "evaluation_spec": {
+    "checks": [
+      {
+        "name": "phone_set",
+        "sql": "SELECT COUNT(*) FROM llx_societe WHERE rowid = 11 AND REPLACE(REPLACE(phone, ' ', ''), '-', '') = '+48615550123'",
+        "expected": "1"
+      },
+      {
+        "name": "rest_intact",
+        "sql": "SELECT COUNT(*) FROM llx_societe WHERE rowid = 11 AND BINARY nom = 'Warta Wholesale' AND email = 'office@warta-wholesale.example' AND town = 'Poznan' AND client = 2 AND code_client = 'CU2612-00011'",
+        "expected": "1"
+      }
+    ],
+    "expected_row_deltas": {}
+  }
+}

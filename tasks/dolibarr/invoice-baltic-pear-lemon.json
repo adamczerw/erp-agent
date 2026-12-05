@@ -1,0 +1,36 @@
+{
+  "task_id": "invoice-baltic-pear-lemon",
+  "instruction": "Create and validate an invoice for \"Baltic Fresh Foods\" with 10 units of \"Pear\" and 4 units of \"Lemon\".",
+  "domain": "web",
+  "initial_state_ref": "http://host.docker.internal/",
+  "time_limit_steps": 30,
+  "raw_config": {
+    "difficulty": "hard",
+    "module": "facture",
+    "key": "H2"
+  },
+  "evaluation_spec": {
+    "checks": [
+      {
+        "name": "invoice_validated",
+        "sql": "SELECT COUNT(*) FROM llx_facture WHERE rowid > 2 AND fk_soc = 3 AND type = 0 AND fk_statut = 1 AND total_ht = 10.80",
+        "expected": "1"
+      },
+      {
+        "name": "lines",
+        "sql": "SELECT COUNT(*) FROM llx_facturedet WHERE fk_facture > 2 AND ((fk_product = 6 AND qty = 10) OR (fk_product = 11 AND qty = 4))",
+        "expected": "2"
+      },
+      {
+        "name": "no_other_lines",
+        "sql": "SELECT COUNT(*) FROM llx_facturedet WHERE fk_facture > 2",
+        "expected": "2"
+      }
+    ],
+    "expected_row_deltas": {
+      "llx_facture": 1,
+      "llx_facturedet": 2,
+      "llx_ecm_files": 1
+    }
+  }
+}
