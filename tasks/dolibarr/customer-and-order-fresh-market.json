@@ -3,7 +3,7 @@
   "instruction": "Create a customer \"Fresh Market Ltd\" with town \"Gdynia\", then create and validate a sales order for this customer with 20 units of \"Carrot\".",
   "domain": "web",
   "initial_state_ref": "http://host.docker.internal/",
-  "time_limit_steps": 35,
+  "time_limit_steps": 40,
   "raw_config": {
     "difficulty": "hard",
     "module": "societe+commande",

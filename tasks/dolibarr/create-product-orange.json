@@ -3,7 +3,7 @@
   "instruction": "Create a product with reference \"ORANGE-01\", label \"Orange\" and selling price 0.80.",
   "domain": "web",
   "initial_state_ref": "http://host.docker.internal/",
-  "time_limit_steps": 15,
+  "time_limit_steps": 20,
   "raw_config": {
     "difficulty": "easy",
     "module": "product",

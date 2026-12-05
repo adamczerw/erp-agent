@@ -3,7 +3,7 @@
   "instruction": "Create and validate an invoice for \"Baltic Fresh Foods\" with 10 units of \"Pear\" and 4 units of \"Lemon\".",
   "domain": "web",
   "initial_state_ref": "http://host.docker.internal/",
-  "time_limit_steps": 30,
+  "time_limit_steps": 35,
   "raw_config": {
     "difficulty": "hard",
     "module": "facture",

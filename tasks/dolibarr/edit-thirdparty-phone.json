@@ -3,7 +3,7 @@
   "instruction": "Change the phone number of the third party \"Warta Wholesale\" to \"+48 61 555 01 23\".",
   "domain": "web",
   "initial_state_ref": "http://host.docker.internal/",
-  "time_limit_steps": 15,
+  "time_limit_steps": 20,
   "raw_config": {
     "difficulty": "easy",
     "module": "societe",

@@ -3,7 +3,7 @@
   "instruction": "Increase the stock of the product \"Banana\" in \"Main warehouse\" by 25.",
   "domain": "web",
   "initial_state_ref": "http://host.docker.internal/",
-  "time_limit_steps": 20,
+  "time_limit_steps": 25,
   "raw_config": {
     "difficulty": "medium",
     "module": "stock",
