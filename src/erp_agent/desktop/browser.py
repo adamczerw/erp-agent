@@ -45,8 +45,11 @@ class Browser:
         self._wait_for(lambda: self._loaded_window(host) == self._active_window(), "the page to load and get focus")
 
     def _loaded_window(self, host: str) -> int | None:
-        tree = self._exec("xwininfo", "-root", "-tree").stdout
-        for window_id, title in re.findall(rf'(0x[0-9a-f]+) "(.*)": \("{re.escape(host)}', tree):
+        result = self._exec("xwininfo", "-root", "-tree", check=False)
+        if result.returncode != 0:
+            # A window can vanish mid-query while Chrome starts ("BadWindow"): not loaded yet, ask again.
+            return None
+        for window_id, title in re.findall(rf'(0x[0-9a-f]+) "(.*)": \("{re.escape(host)}', result.stdout):
             if not title.startswith(host):
                 return int(window_id, 16)
         return None

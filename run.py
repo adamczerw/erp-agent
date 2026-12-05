@@ -26,7 +26,12 @@ SCRIPTS = {
 
 parser = argparse.ArgumentParser()
 parser.add_argument("address")
-parser.add_argument("--task", default="terminal-hello")
+which = parser.add_mutually_exclusive_group()
+which.add_argument("--task", default="terminal-hello")
+which.add_argument(
+    "--all", action="store_true",
+    help="every task with an evaluation_spec (the Dolibarr tasks, not the smoke test), one after another",
+)
 parser.add_argument("--agent", default="scripted", choices=["scripted", "erp"])
 parser.add_argument("--no-actions", action="store_true", help="scripted: send done at once (the task must fail)")
 parser.add_argument("--model", default="gemini-4-neon", help="erp: planner model")
@@ -40,18 +45,19 @@ parser.add_argument(
     help="erp: click coordinates the planner gives (normalized = 0-1000 grid)",
 )
 args = parser.parse_args()
-if args.agent == "scripted" and not args.no_actions and args.task not in SCRIPTS:
-    parser.error(f"no script for task {args.task!r}")
+if args.agent == "scripted" and not args.no_actions and (args.all or args.task not in SCRIPTS):
+    parser.error("no script for " + ("--all (use --no-actions)" if args.all else f"task {args.task!r}"))
 if args.thinking_level and args.provider != "google":
     parser.error("--thinking-level works only with --provider google")
 
 load_dotenv()
 logging.basicConfig(level=logging.INFO)
 
+label = "all" if args.all else args.task
 if args.agent == "scripted":
     agent = ScriptedAgent([] if args.no_actions else SCRIPTS[args.task])
     model_id = "scripted"
-    run_name = args.task + ("-no-actions" if args.no_actions else "")
+    run_name = label + ("-no-actions" if args.no_actions else "")
 else:
     agent = ErpAgent(Planner(
         args.model,
@@ -63,7 +69,7 @@ else:
     ))
     # The run directory is overwritten when the name repeats, so it holds the settings and the time.
     model_id = f"{args.model}-thinking_{args.thinking_level or 'default'}-coords_{args.coordinates}"
-    run_name = f"{args.task}-erp-{model_id}-{datetime.now():%Y%m%d_%H%M%S}"
+    run_name = f"{label}-erp-{model_id}-{datetime.now():%Y%m%d_%H%M%S}"
 config = EvaluationConfig(
     output_dir="data/runs", run_name=run_name, model_id=model_id, enable_live_tracking=False,
 )
@@ -71,16 +77,20 @@ config = EvaluationConfig(
 with VncDesktop(args.address, os.environ["VNC_PASSWORD"]) as desktop:
     # Tasks with an evaluation_spec are checked in the Dolibarr DB, so they need the backend
     # (DB reset, SQL) and the browser (fresh Chrome on the start page).
-    task = DolibarrAdapter(desktop).load_task(args.task)
+    catalog = DolibarrAdapter(desktop)
+    if args.all:
+        tasks = [task for task in catalog.list_tasks() if task.evaluation_spec]
+    else:
+        tasks = [catalog.load_task(args.task)]
     backend = browser = None
-    if task.evaluation_spec:
+    if any(task.evaluation_spec for task in tasks):
         backend = Dolibarr(
             os.environ["BASELINE_DIR"], os.environ["DOCS_DIR"],
             os.environ["DB_ROOT_USER"], os.environ["DB_ROOT_PASSWORD"],
         )
         browser = Browser()
     adapter = DolibarrAdapter(desktop, backend=backend, browser=browser)
-    results = evaluate_agent_on_benchmark(agent, adapter, task_ids=[args.task], config=config)
+    results = evaluate_agent_on_benchmark(agent, adapter, task_ids=[task.task_id for task in tasks], config=config)
 
 for result in results:
     print(f"{result.task_id}: success={result.success} score={result.score:.2f} reason={result.reason}")

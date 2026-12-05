@@ -41,3 +41,81 @@ def test_records_without_thinking_level_count_as_default(usage_log):
     with usage_log.open("a") as f:
         f.write(json.dumps(old) + "\n")
     assert llm.usage_totals()["gemini-x", "default"]["calls"] == 2
+
+
+def test_failed_calls_are_counted_apart(usage_log):
+    llm._log_usage("gemini-x", "planner", "low", 100, 50, 40, 0.01, latency_s=6.0)
+    llm._log_usage("gemini-x", "planner", "low", 0, 0, 0, 0.0, latency_s=190.0, error="ServerError: 504")
+    t = llm.usage_totals()["gemini-x", "low"]
+    assert (t["calls"], t["failed"], t["input_tokens"]) == (1, 1, 100)
+
+
+class FakeModels:
+    """``client.models`` that records the config and answers with ``result`` (or raises it)."""
+
+    def __init__(self, result):
+        self.result = result
+        self.config = None
+
+    def generate_content(self, *, model, contents, config):
+        self.config = config
+        if isinstance(self.result, Exception):
+            raise self.result
+        return self.result
+
+
+@pytest.fixture
+def gemini(monkeypatch):
+    """Patch the Gemini client; returns a function that installs a FakeModels with a given result."""
+
+    def install(result):
+        models = FakeModels(result)
+        client = type("Client", (), {"models": models})()
+        monkeypatch.setattr(llm, "_gemini_client", lambda: client)
+        return models
+
+    return install
+
+
+def gemini_response(text="ok"):
+    from google.genai import types
+
+    return types.GenerateContentResponse(
+        candidates=[types.Candidate(
+            content=types.Content(role="model", parts=[types.Part.from_text(text=text)]),
+            finish_reason=types.FinishReason.STOP,
+        )],
+        usage_metadata=types.GenerateContentResponseUsageMetadata(
+            prompt_token_count=100, candidates_token_count=20, thoughts_token_count=10,
+        ),
+    )
+
+
+def call(**kwargs):
+    return llm.call_model("hi", model="gemini-4-neon", provider="google", cost_label="test", **kwargs)
+
+
+def test_gemini_call_retries_with_a_limit_per_attempt(usage_log, gemini):
+    models = gemini(gemini_response())
+    call(timeout=45)
+    http = models.config.http_options
+    assert http.timeout == 45_000
+    assert http.retry_options.attempts == llm.GEMINI_ATTEMPTS > 1
+    assert {429, 503, 504} <= set(http.retry_options.http_status_codes)
+
+
+def test_gemini_latency_is_logged(usage_log, gemini):
+    gemini(gemini_response())
+    assert call() == "ok"
+    record = json.loads(usage_log.read_text())
+    assert record["latency_s"] >= 0
+    assert record["input_tokens"] == 100 and "error" not in record
+
+
+def test_failed_gemini_call_is_logged_and_raised(usage_log, gemini):
+    gemini(TimeoutError("attempts exhausted"))
+    with pytest.raises(TimeoutError):
+        call()
+    record = json.loads(usage_log.read_text())
+    assert record["error"] == "TimeoutError: attempts exhausted"
+    assert record["latency_s"] >= 0 and record["cost_usd"] == 0

@@ -6,7 +6,12 @@ Settings (``.env``):
     GOOGLE_CLOUD_LOCATION           optional, defaults to ``global``
     LLM_BUDGET_USD                  optional: refuse further calls once the tracked cost reaches it
 
-Every Gemini call is appended to ``data/llm_usage.jsonl``. Totals: ``python -m erp_agent.agent.llm``.
+Every Gemini call is appended to ``data/llm_usage.jsonl``, with its latency; a call that failed
+after all attempts is logged with ``error`` and no tokens. Totals: ``python -m erp_agent.agent.llm``.
+
+Gemini calls are retried (``GEMINI_ATTEMPTS``) on a timeout of the attempt or a transient HTTP
+error: on Standard PayGo a request sometimes waits in Google's queue for minutes. Retrying is
+safe, a model call doesn't change the environment.
 """
 
 from __future__ import annotations
@@ -15,6 +20,7 @@ import functools
 import json
 import logging
 import os
+import time
 from collections import defaultdict
 from datetime import datetime
 from pathlib import Path
@@ -37,6 +43,11 @@ GEMINI_PRICING = {
 API_PRICING.update(GEMINI_PRICING)
 
 
+GEMINI_ATTEMPTS = 3
+GEMINI_RETRY_DELAY_S = 2.0
+GEMINI_RETRY_HTTP_CODES = [408, 429, 500, 502, 503, 504]
+
+
 class BudgetExceeded(RuntimeError):
     """The tracked cost reached ``LLM_BUDGET_USD``."""
 
@@ -50,7 +61,7 @@ def call_model(
     provider: str = "anthropic",
     max_tokens: int = 1024,
     temperature: float = 0.1,
-    timeout: int = 120,
+    timeout: int = 60,
     cost_label: str = "",
     thinking_level: str | None = None,
     thinking_budget: int | None = None,
@@ -59,6 +70,7 @@ def call_model(
     """Like ``vlm_call``, plus ``provider="google"``.
 
     Args:
+        timeout: Seconds. For Google, the limit of one attempt (up to ``GEMINI_ATTEMPTS``).
         thinking_level: Google only, e.g. ``"low"``.
         thinking_budget: Google only, for older Gemini models (2.5).
         media_resolution: Google only, ``"low"``, ``"medium"`` or ``"high"``.
@@ -119,15 +131,32 @@ def _call_gemini(
         )
     config = types.GenerateContentConfig(
         system_instruction=system or None,
-        max_output_tokens=max_tokens,  # includes thinking tokens
+        max_output_tokens=max_tokens,
         temperature=temperature,
         thinking_config=thinking,
         media_resolution=f"MEDIA_RESOLUTION_{media_resolution.upper()}" if media_resolution else None,
-        http_options=types.HttpOptions(timeout=timeout * 1000),
+        http_options=types.HttpOptions(
+            timeout=timeout * 1000,
+            retry_options=types.HttpRetryOptions(
+                attempts=GEMINI_ATTEMPTS,
+                initial_delay=GEMINI_RETRY_DELAY_S,
+                max_delay=30.0,
+                http_status_codes=GEMINI_RETRY_HTTP_CODES,
+            ),
+        ),
     )
 
     _warn_if_unpriced(model)
-    resp = _gemini_client().models.generate_content(model=model, contents=parts, config=config)
+    start = time.monotonic()
+    try:
+        resp = _gemini_client().models.generate_content(model=model, contents=parts, config=config)
+    except Exception as e:
+        _log_usage(
+            model, cost_label, thinking_level, 0, 0, 0, 0.0,
+            latency_s=time.monotonic() - start, error=f"{type(e).__name__}: {e}"[:300],
+        )
+        raise
+    latency_s = time.monotonic() - start  # all attempts together
 
     usage = resp.usage_metadata
     if usage:
@@ -136,7 +165,10 @@ def _call_gemini(
         # thinking is billed as output
         output_tokens = (usage.candidates_token_count or 0) + thinking_tokens
         cost = get_cost_tracker().track_api_call(model, input_tokens, output_tokens, label=cost_label)
-        _log_usage(model, cost_label, thinking_level, input_tokens, output_tokens, thinking_tokens, cost)
+        _log_usage(
+            model, cost_label, thinking_level, input_tokens, output_tokens, thinking_tokens, cost,
+            latency_s=latency_s,
+        )
 
     finish = resp.candidates[0].finish_reason if resp.candidates else None
     if finish != types.FinishReason.STOP:
@@ -147,6 +179,7 @@ def _call_gemini(
 def _log_usage(
     model: str, label: str, thinking_level: str | None,
     input_tokens: int, output_tokens: int, thinking_tokens: int, cost: float,
+    *, latency_s: float | None = None, error: str | None = None,
 ) -> None:
     record = {
         "time": datetime.now().isoformat(timespec="seconds"),
@@ -157,7 +190,10 @@ def _log_usage(
         "output_tokens": output_tokens,
         "thinking_tokens": thinking_tokens,
         "cost_usd": round(cost, 6),
+        "latency_s": round(latency_s, 2) if latency_s is not None else None,
     }
+    if error:
+        record["error"] = error
     USAGE_LOG.parent.mkdir(parents=True, exist_ok=True)
     with USAGE_LOG.open("a") as f:
         f.write(json.dumps(record) + "\n")
@@ -167,12 +203,16 @@ def usage_totals() -> dict[tuple[str, str], dict[str, float]]:
     """Calls, tokens and cost per (model, thinking level) from ``USAGE_LOG``.
 
     The level is ``"default"`` when it wasn't set (also in records from before it was logged).
+    Failed calls (``error``) are counted separately as ``failed`` and add no tokens.
     """
     totals: dict[tuple[str, str], dict[str, float]] = defaultdict(lambda: defaultdict(float))
     if USAGE_LOG.exists():
         for line in USAGE_LOG.read_text().splitlines():
             r = json.loads(line)
             t = totals[r["model"], r.get("thinking_level") or "default"]
+            if r.get("error"):
+                t["failed"] += 1
+                continue
             t["calls"] += 1
             for k in ("input_tokens", "output_tokens", "thinking_tokens", "cost_usd"):
                 t[k] += r[k]
@@ -206,5 +246,6 @@ if __name__ == "__main__":
         print(
             f"{model} thinking={level}: {t['calls']:.0f} calls, {t['input_tokens']:.0f} in, "
             f"{t['output_tokens']:.0f} out ({t['thinking_tokens']:.0f} thinking), ${t['cost_usd']:.4f}"
+            + (f", {t['failed']:.0f} failed" if t["failed"] else "")
         )
     print(f"total: ${sum(t['cost_usd'] for t in totals.values()):.4f}")
