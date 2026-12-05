@@ -1,6 +1,6 @@
 {
-  "task_id": "order-microsoft-bananas",
-  "instruction": "Create and validate a sales order for \"Microsoft\" with 3 units of \"Banana\".",
+  "task_id": "order-xmoto-bananas",
+  "instruction": "Create and validate a sales order for \"Xmoto\" with 3 units of \"Banana\".",
   "domain": "web",
   "initial_state_ref": "http://host.docker.internal/",
   "time_limit_steps": 35,

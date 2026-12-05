@@ -1,0 +1,66 @@
+{
+  "task_id": "order-invoice-payment-zielony",
+  "instruction": "For the customer \"Zielony Ogrod\" create and validate a sales order for 20 units of \"Tomato\" and 30 units of \"Potato\" with a 10% discount on the Potato line. Then create an invoice from this order, validate it and record its full payment by credit transfer.",
+  "domain": "web",
+  "initial_state_ref": "http://host.docker.internal/",
+  "time_limit_steps": 60,
+  "raw_config": {
+    "difficulty": "hard",
+    "module": "facture",
+    "key": "H4"
+  },
+  "evaluation_spec": {
+    "checks": [
+      {
+        "name": "order_validated",
+        "sql": "SELECT COUNT(*) FROM llx_commande WHERE rowid > 1 AND fk_soc = 4 AND fk_statut >= 1 AND total_ht = 21.40",
+        "expected": "1"
+      },
+      {
+        "name": "order_lines",
+        "sql": "SELECT COUNT(*) FROM llx_commandedet WHERE fk_commande > 1 AND ((fk_product = 16 AND qty = 20 AND remise_percent = 0) OR (fk_product = 15 AND qty = 30 AND remise_percent = 10))",
+        "expected": "2"
+      },
+      {
+        "name": "no_other_order_lines",
+        "sql": "SELECT COUNT(*) FROM llx_commandedet WHERE fk_commande > 1",
+        "expected": "2"
+      },
+      {
+        "name": "invoice_from_order",
+        "sql": "SELECT COUNT(*) FROM llx_element_element WHERE sourcetype = 'commande' AND fk_source > 1 AND targettype = 'facture' AND fk_target > 2",
+        "expected": "1"
+      },
+      {
+        "name": "invoice_paid",
+        "sql": "SELECT COUNT(*) FROM llx_facture WHERE rowid > 2 AND fk_soc = 4 AND type = 0 AND fk_statut = 2 AND paye = 1 AND total_ttc = 26.32",
+        "expected": "1"
+      },
+      {
+        "name": "invoice_lines",
+        "sql": "SELECT COUNT(*) FROM llx_facturedet WHERE fk_facture > 2 AND ((fk_product = 16 AND qty = 20 AND remise_percent = 0) OR (fk_product = 15 AND qty = 30 AND remise_percent = 10))",
+        "expected": "2"
+      },
+      {
+        "name": "no_other_invoice_lines",
+        "sql": "SELECT COUNT(*) FROM llx_facturedet WHERE fk_facture > 2",
+        "expected": "2"
+      },
+      {
+        "name": "payment_transfer",
+        "sql": "SELECT COUNT(*) FROM llx_paiement_facture pf JOIN llx_paiement p ON p.rowid = pf.fk_paiement JOIN llx_c_paiement cp ON cp.id = p.fk_paiement WHERE pf.fk_facture > 2 AND pf.amount = 26.32 AND cp.code = 'VIR'",
+        "expected": "1"
+      }
+    ],
+    "expected_row_deltas": {
+      "llx_commande": 1,
+      "llx_commandedet": 2,
+      "llx_facture": 1,
+      "llx_facturedet": 2,
+      "llx_element_element": 1,
+      "llx_paiement": 1,
+      "llx_paiement_facture": 1,
+      "llx_ecm_files": 2
+    }
+  }
+}

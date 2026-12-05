@@ -1,0 +1,30 @@
+{
+  "task_id": "pay-xmoto-invoice",
+  "instruction": "The customer \"Xmoto\" has an unpaid invoice. Record its full payment by credit transfer.",
+  "domain": "web",
+  "initial_state_ref": "http://host.docker.internal/",
+  "time_limit_steps": 25,
+  "raw_config": {
+    "difficulty": "medium",
+    "module": "facture",
+    "key": "M4"
+  },
+  "evaluation_spec": {
+    "checks": [
+      {
+        "name": "invoice_paid",
+        "sql": "SELECT COUNT(*) FROM llx_facture WHERE rowid = 2 AND BINARY ref = 'IN2612-0002' AND fk_statut = 2 AND paye = 1",
+        "expected": "1"
+      },
+      {
+        "name": "payment_transfer",
+        "sql": "SELECT COUNT(*) FROM llx_paiement_facture pf JOIN llx_paiement p ON p.rowid = pf.fk_paiement JOIN llx_c_paiement cp ON cp.id = p.fk_paiement WHERE pf.fk_facture = 2 AND pf.amount = 12.30 AND cp.code = 'VIR'",
+        "expected": "1"
+      }
+    ],
+    "expected_row_deltas": {
+      "llx_paiement": 1,
+      "llx_paiement_facture": 1
+    }
+  }
+}

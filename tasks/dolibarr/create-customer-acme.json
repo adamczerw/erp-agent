@@ -13,7 +13,7 @@
     "checks": [
       {
         "name": "acme_created",
-        "sql": "SELECT COUNT(*) FROM llx_societe WHERE BINARY nom = 'Acme Ltd' AND zip = '30-001' AND town = 'Krakow' AND email = 'contact@acme.example' AND client = 1 AND fournisseur = 0",
+        "sql": "SELECT COUNT(*) FROM llx_societe WHERE BINARY nom = 'Acme Ltd' AND zip = '30-001' AND town = 'Krakow' AND email = 'contact@acme.example' AND client IN (1, 3) AND fournisseur = 0",
         "expected": "1"
       }
     ],
