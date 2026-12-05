@@ -236,3 +236,5 @@ environment/bench/results/
 environment/bench/baseline/
 # Local start/stop script for the work environment
 /dev.sh
+scripts
+uv.lock

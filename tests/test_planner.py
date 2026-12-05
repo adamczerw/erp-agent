@@ -7,7 +7,7 @@ import pytest
 from openadapt_evals.adapters.base import BenchmarkObservation, BenchmarkTask
 
 from erp_agent.agent import planner as planner_module
-from erp_agent.agent.planner import ENVIRONMENT_DOLIBARR, Planner
+from erp_agent.agent.planner import ENVIRONMENT_DOLIBARR, Planner, PlannerDecision
 
 TASK = BenchmarkTask(task_id="t", instruction='Create a third party named "Acme".', domain="web")
 SCREEN = (1280, 800)
@@ -18,8 +18,8 @@ def _response(**fields):
     return json.dumps({**base, **fields})
 
 
-def _parse(grounded=True, **fields):
-    return Planner("m", grounded=grounded)._parse(_response(**fields), SCREEN)
+def _parse(grounded=True, coordinates="normalized", **fields):
+    return Planner("m", grounded=grounded, coordinates=coordinates)._parse(_response(**fields), SCREEN)
 
 
 @pytest.mark.parametrize("fields, expected", [
@@ -47,9 +47,48 @@ def test_parse_drops_fields_of_other_actions():
 
 
 def test_parse_ungrounded_click_takes_pixels():
-    decision = _parse(grounded=False, decision="COMMAND", action_type="click", x=640.0, y=400)
+    decision = _parse(grounded=False, coordinates="pixels", decision="COMMAND", action_type="click", x=640.0, y=400)
     assert (decision.x, decision.y) == (640, 400)
     assert decision.target is None
+
+
+@pytest.mark.parametrize("x, y", [(0, 0), (1000, 1000), (999, 950), (640.0, 400)])
+def test_parse_normalized_click_keeps_grid_values(x, y):
+    decision = _parse(grounded=False, decision="COMMAND", action_type="click", x=x, y=y)
+    assert (decision.x, decision.y) == (x, y)
+
+
+@pytest.mark.parametrize("x, y", [(1001, 5), (5, 1001), (-1, 5), (10.5, 5), ("10", 5), (True, 5), (None, 5)])
+def test_parse_normalized_click_rejects_values_off_the_grid(x, y):
+    with pytest.raises(ValueError):
+        _parse(grounded=False, decision="COMMAND", action_type="click", x=x, y=y)
+
+
+def test_normalized_accepts_values_beyond_the_screen_in_pixels():
+    # y = 950 is fine on the grid although 950 > 800 pixels
+    decision = _parse(grounded=False, decision="COMMAND", action_type="click", x=500, y=950)
+    assert (decision.x, decision.y) == (500, 950)
+
+
+def test_unknown_coordinates_format_is_rejected():
+    with pytest.raises(ValueError):
+        Planner("m", coordinates="percent")
+
+
+@pytest.mark.parametrize("grid, pixels", [
+    ((0, 0), (0, 0)),
+    ((500, 500), (640, 400)),
+    ((88, 96), (113, 77)),      # "Third parties" in the first probe
+    ((1000, 1000), (1279, 799)),  # the far edge is clamped to the last pixel
+])
+def test_to_pixels_scales_the_grid_to_the_screen(grid, pixels):
+    decision = PlannerDecision("COMMAND", "", action_type="click", x=grid[0], y=grid[1])
+    assert Planner("m", grounded=False).to_pixels(decision, SCREEN) == pixels
+
+
+def test_to_pixels_leaves_pixels_unchanged():
+    decision = PlannerDecision("COMMAND", "", action_type="click", x=1279, y=799)
+    assert Planner("m", grounded=False, coordinates="pixels").to_pixels(decision, SCREEN) == (1279, 799)
 
 
 @pytest.mark.parametrize("decision", ["DONE", "FAIL"])
@@ -106,7 +145,7 @@ def test_parse_rejects_invalid_response(raw, reason):
 @pytest.mark.parametrize("x, y", [(1280, 10), (10, 800), (-1, 10), (10.5, 10), ("10", 10), (True, 10), (None, 10)])
 def test_parse_ungrounded_click_rejects_bad_pixels(x, y):
     with pytest.raises(ValueError):
-        _parse(grounded=False, decision="COMMAND", action_type="click", x=x, y=y)
+        _parse(grounded=False, coordinates="pixels", decision="COMMAND", action_type="click", x=x, y=y)
 
 
 class FakeVlm:
@@ -168,10 +207,19 @@ def test_grounded_prompt_asks_for_target_not_coordinates():
     assert '"x", "y"' not in system
 
 
-def test_coordinates_prompt_uses_the_viewport_size():
+def test_pixel_prompt_uses_the_viewport_size():
+    system, _ = Planner("m", grounded=False, coordinates="pixels")._build_prompt(TASK, (1024, 768))
+    assert '"x", "y"' in system
+    assert "integer pixel coordinates" in system and "1024x768 screenshot" in system
+    assert "0-1000" not in system
+    assert "{width}" not in system and "{{" not in system
+
+
+def test_normalized_prompt_asks_for_the_grid():
     system, _ = Planner("m", grounded=False)._build_prompt(TASK, (1024, 768))
     assert '"x", "y"' in system
-    assert "1024x768" in system
+    assert "normalized 0-1000 grid" in system and "Do NOT give pixel coordinates" in system
+    assert "integer pixel coordinates" not in system
     assert "{width}" not in system and "{{" not in system
 
 

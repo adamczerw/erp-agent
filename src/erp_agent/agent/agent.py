@@ -119,7 +119,9 @@ class ErpAgent(BenchmarkAgent):
                                 "reason": decision.reasoning})   # runner.py:513 -> not a success
         wait                 -> BenchmarkAction("wait")  (also an invalid response:
                                 ``decision.invalid`` is then the feedback)
-        click / double_click -> grounded: self._ground(...); else decision.x, decision.y
+        click / double_click -> grounded: self._ground(...); else planner.to_pixels(decision).
+                                The history keeps the model's own values (e.g. 0-1000),
+                                so ``actually_executed`` stays None.
         type / key / scroll  -> straight from the fields
         """
 
@@ -137,7 +139,8 @@ class ErpAgent(BenchmarkAgent):
         if action_type in ("click", "double_click"):
             if self.planner.grounded:
                 return self._ground(decision, observation)
-            action = BenchmarkAction(action_type, x=decision.x, y=decision.y)
+            x, y = self.planner.to_pixels(decision, observation.viewport)
+            action = BenchmarkAction(action_type, x=x, y=y)
         elif action_type == "type":
             action = BenchmarkAction("type", text=decision.text)
         elif action_type == "key":

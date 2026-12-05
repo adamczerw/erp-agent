@@ -40,6 +40,10 @@ parser.add_argument(
     "--thinking-level", choices=["minimal", "low", "medium", "high"],
     help="erp, Google models only (default: the model's own)",
 )
+parser.add_argument(
+    "--coordinates", default="normalized", choices=["normalized", "pixels"],
+    help="erp: click coordinates the planner gives (normalized = 0-1000 grid)",
+)
 args = parser.parse_args()
 if args.agent == "scripted" and not args.no_actions and args.task not in SCRIPTS:
     parser.error(f"no script for task {args.task!r}")
@@ -60,9 +64,10 @@ else:
         grounded=False,
         environment=ENVIRONMENT_DOLIBARR,
         thinking_level=args.thinking_level,
+        coordinates=args.coordinates,
     ))
     # The run directory is overwritten when the name repeats, so it holds the settings and the time.
-    model_id = f"{args.model}-thinking_{args.thinking_level or 'default'}"
+    model_id = f"{args.model}-thinking_{args.thinking_level or 'default'}-coords_{args.coordinates}"
     run_name = f"{args.task}-erp-{model_id}-{datetime.now():%Y%m%d_%H%M%S}"
 config = EvaluationConfig(
     output_dir="data/runs", run_name=run_name, model_id=model_id, enable_live_tracking=False,

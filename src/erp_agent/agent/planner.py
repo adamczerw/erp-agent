@@ -17,6 +17,8 @@ from erp_agent.agent.llm import call_model
 
 Decision = Literal["COMMAND", "DONE", "FAIL"]
 ActionType = Literal["click", "double_click", "type", "key", "scroll", "wait"]
+Coordinates = Literal["normalized", "pixels"]
+GRID = 1000  # "normalized": both axes go from 0 to GRID, whatever the screenshot size
 MODIFIERS = ("ctrl", "alt", "shift")
 SCROLL_DIRECTIONS = ("up", "down")
 MAX_TOKENS = 4096  # response limit; for Gemini it includes thinking tokens
@@ -32,7 +34,7 @@ class PlannerDecision:
     previous_result: str = ""
     action_type: ActionType | None = None  # None for DONE / FAIL
     target: str | None = None              # grounded click
-    x: int | None = None                   # ungrounded click, pixels
+    x: int | None = None                   # ungrounded click, as the model gave it (see Planner.to_pixels)
     y: int | None = None
     text: str | None = None                # "\n" presses Enter
     key: str | None = None
@@ -119,13 +121,27 @@ menu"). Never give coordinates: another model finds the element from "target".
 - double_click: like click, with a double click.
 """ + _ACTIONS_COMMON
 
-ACTION_SPACE_COORDINATES = """\
+ACTION_SPACE_PIXELS = """\
 Actions ("action_type" and its fields):
 - click: click an element at "x", "y": integer pixel coordinates of the element's center \
 on the {width}x{height} screenshot, (0, 0) being the top-left corner. Aim at the middle of \
 the element, not its edge.
 - double_click: like click, with a double click.
 """ + _ACTIONS_COMMON
+
+# Gemini's documented coordinate format. Asked for pixels, it mixes pixels and this grid
+# (scripts/probe_coordinates.py).
+ACTION_SPACE_NORMALIZED = """\
+Actions ("action_type" and its fields):
+- click: click an element at "x", "y": integer coordinates of the element's center on a \
+normalized 0-1000 grid, (0, 0) being the top-left corner. Both axes use this grid \
+whatever the screenshot's size in pixels: x = 0 is the left edge and x = 1000 the right \
+edge, y = 0 the top edge and y = 1000 the bottom edge; the center of the screen is \
+(500, 500). Do NOT give pixel coordinates. Aim at the middle of the element, not its edge.
+- double_click: like click, with a double click.
+""" + _ACTIONS_COMMON
+
+ACTION_SPACES_UNGROUNDED = {"normalized": ACTION_SPACE_NORMALIZED, "pixels": ACTION_SPACE_PIXELS}
 
 RULES = """\
 Rules:
@@ -188,6 +204,9 @@ class Planner:
         demo: Demo text included in every prompt, or None.
         max_history: Number of recent steps shown in the prompt.
         thinking_level: Google only, e.g. ``"low"``; None for the model's default.
+        coordinates: Format of ``x``, ``y`` when ``grounded`` is False: ``"normalized"``
+            (0-1000 on both axes, Gemini's documented format) or ``"pixels"``. The decision
+            keeps the model's values; ``to_pixels`` converts them.
     """
 
     def __init__(
@@ -199,7 +218,10 @@ class Planner:
         demo: str | None = None,
         max_history: int = 10,
         thinking_level: str | None = None,
+        coordinates: Coordinates = "normalized",
     ):
+        if coordinates not in get_args(Coordinates):
+            raise ValueError(f"coordinates must be one of {get_args(Coordinates)}, got {coordinates!r}")
         self.model = model
         self.provider = provider
         self.grounded = grounded
@@ -207,11 +229,25 @@ class Planner:
         self.demo = demo
         self.max_history = max_history
         self.thinking_level = thinking_level
+        self.coordinates = coordinates
         self.history: list[StepRecord] = []
 
     def reset(self) -> None:
         """Forget the history (new task)."""
         self.history = []
+
+    def to_pixels(self, decision: PlannerDecision, viewport: tuple[int, int]) -> tuple[int, int]:
+        """Screen pixels of an ungrounded click.
+
+        ``"normalized"``: ``round(x * width / GRID)``, likewise for y, clamped to the screen
+        (1000 is the right / bottom edge, one past the last pixel). ``"pixels"``: unchanged.
+        """
+        if self.coordinates == "pixels":
+            return decision.x, decision.y
+        width, height = viewport
+        x = min(round(decision.x * width / GRID), width - 1)
+        y = min(round(decision.y * height / GRID), height - 1)
+        return x, y
 
     def plan(self, observation: BenchmarkObservation, task: BenchmarkTask) -> PlannerDecision:
         """Decide the next action. An unusable response becomes a ``wait`` with the reason in ``invalid``."""
@@ -261,7 +297,7 @@ class Planner:
         prompt: demo + task + history + RESPONSE_FORMAT.
         """
         width, height = viewport
-        action_space = ACTION_SPACE_GROUNDED if self.grounded else ACTION_SPACE_COORDINATES
+        action_space = ACTION_SPACE_GROUNDED if self.grounded else ACTION_SPACES_UNGROUNDED[self.coordinates]
         sections = [SYSTEM_PROMPT, self.environment, action_space, RULES]
         system = "\n".join(s for s in sections if s).format(width=width, height=height)
 
@@ -299,7 +335,8 @@ class Planner:
         - The response must contain a JSON object with ``decision`` (COMMAND / DONE / FAIL).
         - ``observation``, ``previous_result``, ``reasoning`` are optional (missing -> "").
         - COMMAND needs a known ``action_type`` and its fields: grounded click ``target``,
-          ungrounded click integer ``x``, ``y`` inside ``viewport``, type ``text``,
+          ungrounded click integer ``x``, ``y`` (0-1000, or inside ``viewport`` for
+          ``"pixels"``), type ``text``,
           key ``key`` (+ ``modifiers``), scroll ``scroll_direction``.
         - Case and surrounding spaces are ignored in ``decision``, ``action_type`` and
           ``scroll_direction``.
@@ -347,7 +384,7 @@ class Planner:
             if self.grounded:
                 fields["target"] = _required_text(response, "target", action_type)
             else:
-                fields["x"], fields["y"] = _pixel(response, viewport)
+                fields["x"], fields["y"] = _point(response, self.coordinates, viewport)
         elif action_type == "type":
             fields["text"] = _required_text(response, "text", action_type)
         elif action_type == "key":
@@ -400,8 +437,13 @@ def _required_text(response: dict, field: str, action_type: str) -> str:
     return value
 
 
-def _pixel(response: dict, viewport: tuple[int, int] | None) -> tuple[int, int]:
-    """Integer x, y on the screen; whole-number floats like 640.0 are accepted."""
+def _point(
+    response: dict, coordinates: Coordinates, viewport: tuple[int, int] | None
+) -> tuple[int, int]:
+    """Integer x, y of an ungrounded click; whole-number floats like 640.0 are accepted.
+
+    ``"normalized"``: 0 to GRID on both axes. ``"pixels"``: on the ``viewport`` screen.
+    """
     coords = []
     for field in ("x", "y"):
         value = response.get(field)
@@ -411,7 +453,10 @@ def _pixel(response: dict, viewport: tuple[int, int] | None) -> tuple[int, int]:
             raise ValueError(f"click needs integer '{field}', got {value!r}")
         coords.append(value)
     x, y = coords
-    if viewport is not None:
+    if coordinates == "normalized":
+        if not (0 <= x <= GRID and 0 <= y <= GRID):
+            raise ValueError(f"({x}, {y}) is outside the 0-{GRID} grid")
+    elif viewport is not None:
         width, height = viewport
         if not (0 <= x < width and 0 <= y < height):
             raise ValueError(f"({x}, {y}) is outside the {width}x{height} screenshot")

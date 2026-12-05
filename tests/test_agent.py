@@ -58,6 +58,12 @@ def agent(grounder):
 
 @pytest.fixture
 def ungrounded():
+    """Pixel coordinates: the planner's x, y reach the action unchanged."""
+    return ErpAgent(Planner("m", grounded=False, coordinates="pixels"))
+
+
+@pytest.fixture
+def normalized():
     return ErpAgent(Planner("m", grounded=False))
 
 
@@ -104,6 +110,23 @@ def test_command_fields_reach_the_action(ungrounded, model, fields, expected):
     [step] = ungrounded.planner.history
     assert step.actually_executed is None
     assert step.feedback is None
+
+
+@pytest.mark.parametrize("action_type", ["click", "double_click"])
+def test_normalized_click_is_converted_to_pixels(normalized, model, action_type):
+    model.return_value = _response(action_type=action_type, x=500, y=500)
+    action = normalized.act(_obs(), TASK)
+
+    assert (action.type, action.x, action.y) == (action_type, 640, 400)
+
+
+def test_normalized_click_stays_on_the_grid_in_the_history(normalized, model):
+    model.return_value = _response(action_type="click", x=88, y=96)
+    normalized.act(_obs(), TASK)
+
+    [step] = normalized.planner.history
+    assert step.actually_executed is None
+    assert normalized.planner._format_history() == "1. click (88, 96)"
 
 
 def test_non_click_does_not_call_the_grounder(agent, grounder, model):
