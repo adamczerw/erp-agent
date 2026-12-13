@@ -7,6 +7,7 @@ Parts of the prompt are adapted from openadapt-evals
 from __future__ import annotations
 
 import json
+from collections.abc import Collection
 from dataclasses import dataclass
 from typing import Literal, get_args
 
@@ -18,6 +19,7 @@ from erp_agent.agent.llm import call_model
 Decision = Literal["COMMAND", "DONE", "FAIL"]
 ActionType = Literal["click", "double_click", "type", "key", "scroll", "wait"]
 Coordinates = Literal["normalized", "pixels"]
+HistoryField = Literal["observation", "reasoning", "action"]
 GRID = 1000  # "normalized": both axes go from 0 to GRID, whatever the screenshot size
 MODIFIERS = ("ctrl", "alt", "shift")
 SCROLL_DIRECTIONS = ("up", "down")
@@ -160,9 +162,7 @@ option, close it, or press Escape).
 - Use the shift modifier only for Shift+Tab (previous field). Other Shift combinations \
 (e.g. Ctrl+Shift+digit, Shift+F5) may not reach the application; capital letters go \
 through type.
-- In the history, "-> ..." shows what actually ran when it differs from your decision, e.g. \
-the element a click actually hit. Entries can also carry feedback in parentheses, such as \
-"grounding failed" or "invalid output". Take both into account in your next decision.
+{history_rule}
 - DONE: only when the screenshot shows that the task is complete, e.g. the saved record \
 with the requested values. If saving showed an error, fix it instead.
 - FAIL: only when the task cannot be completed (e.g. information it needs is missing or the \
@@ -207,6 +207,9 @@ class Planner:
         coordinates: Format of ``x``, ``y`` when ``grounded`` is False: ``"normalized"``
             (0-1000 on both axes, Gemini's documented format) or ``"pixels"``. The decision
             keeps the model's values; ``to_pixels`` converts them.
+        history_fields: What each history step shows: any of ``"observation"``,
+            ``"reasoning"`` (the model's own text from that step) and ``"action"``, in that
+            order whatever the order given. Feedback is always shown. Empty: only feedback.
     """
 
     def __init__(
@@ -219,9 +222,14 @@ class Planner:
         max_history: int = 10,
         thinking_level: str | None = None,
         coordinates: Coordinates = "normalized",
+        history_fields: Collection[HistoryField] = ("action",),
     ):
         if coordinates not in get_args(Coordinates):
             raise ValueError(f"coordinates must be one of {get_args(Coordinates)}, got {coordinates!r}")
+        if isinstance(history_fields, str) or not set(history_fields) <= set(get_args(HistoryField)):
+            raise ValueError(
+                f"history_fields must be a collection of {get_args(HistoryField)}, got {history_fields!r}"
+            )
         self.model = model
         self.provider = provider
         self.grounded = grounded
@@ -230,6 +238,7 @@ class Planner:
         self.max_history = max_history
         self.thinking_level = thinking_level
         self.coordinates = coordinates
+        self.history_fields = tuple(f for f in get_args(HistoryField) if f in history_fields)
         self.history: list[StepRecord] = []
 
     def reset(self) -> None:
@@ -293,13 +302,16 @@ class Planner:
     def _build_prompt(self, task: BenchmarkTask, viewport: tuple[int, int]) -> tuple[str, str]:
         """Return (system, prompt).
 
-        system: SYSTEM_PROMPT + environment + action space + RULES, formatted with ``viewport``.
+        system: SYSTEM_PROMPT + environment + action space + RULES, formatted with ``viewport``
+        and the history rule.
         prompt: demo + task + history + RESPONSE_FORMAT.
         """
         width, height = viewport
         action_space = ACTION_SPACE_GROUNDED if self.grounded else ACTION_SPACES_UNGROUNDED[self.coordinates]
         sections = [SYSTEM_PROMPT, self.environment, action_space, RULES]
-        system = "\n".join(s for s in sections if s).format(width=width, height=height)
+        system = "\n".join(s for s in sections if s).format(
+            width=width, height=height, history_rule=self._history_rule()
+        )
 
         history = self._format_history() if self.history else "None: this is the first step."
         parts = []
@@ -311,23 +323,59 @@ class Planner:
         parts.append(RESPONSE_FORMAT)
         return system, "\n\n".join(parts)
 
-    def _format_history(self) -> str:
-        """Last ``max_history`` steps as numbered lines, e.g.
-        ``3. click "New Third Party" -> click (70, 233) on "New Third Party"`` or
-        ``4. click "Save" -> wait (grounding failed: no matching element)``.
+    def _history_rule(self) -> str:
+        """The rule that explains the history, matching ``history_fields`` and ``grounded``."""
+        rule = "- The history lists your previous steps, oldest first."
+        own = [f for f in ("observation", "reasoning") if f in self.history_fields]
+        if own:
+            rule += (
+                f" Each step shows your own {' and '.join(own)} from that step: rely on what you "
+                "already found out instead of going back to check it again."
+            )
+        if self.grounded and "action" in self.history_fields:
+            rule += (
+                ' In "action", "-> ..." shows what actually ran when it differs from your '
+                "decision, e.g. the element a click actually hit."
+            )
+        examples = '"invalid output", "grounding failed"' if self.grounded else '"invalid output"'
+        rule += (
+            f' "feedback" reports a problem with the step, such as {examples} or a key that '
+            "couldn't be pressed. Take all of it into account in your next decision."
+        )
+        return rule
 
-        Numbers count from the start of the task. "-> ..." is the step's ``actually_executed``.
+    def _format_history(self) -> str:
+        """Last ``max_history`` steps, one labelled line per part, e.g.::
+
+            3. observation: The invoice shows 10 x Banana.
+               reasoning: Now create the order.
+               action: click "Commerce" -> click (201, 98) on "Commerce"
+               feedback: grounding failed: no matching element
+
+        Numbers count from the start of the task. Steps with nothing to show are left out;
+        when no step has anything, only their count is given.
         """
         start = max(len(self.history) - self.max_history, 0)
-        lines = [f"({start} earlier steps not shown)"] if start else []
+        entries = [f"({start} earlier steps not shown)"] if start else []
         for number, step in enumerate(self.history[start:], start=start + 1):
-            line = f"{number}. {step.decision.describe()}"
+            if lines := self._step_lines(step):
+                entries.append(f"{number}. " + "\n   ".join(lines))
+        return "\n".join(entries) or f"({len(self.history)} earlier steps not shown)"
+
+    def _step_lines(self, step: StepRecord) -> list[str]:
+        """The parts of one step chosen by ``history_fields``, plus its feedback."""
+        lines = []
+        for field in ("observation", "reasoning"):
+            if field in self.history_fields and (text := " ".join(getattr(step.decision, field).split())):
+                lines.append(f"{field}: {text}")
+        if "action" in self.history_fields:
+            action = step.decision.describe()
             if step.actually_executed:
-                line += f" -> {step.actually_executed}"
-            if step.feedback:
-                line += f" ({step.feedback})"
-            lines.append(line)
-        return "\n".join(lines)
+                action += f" -> {step.actually_executed}"
+            lines.append(f"action: {action}")
+        if step.feedback:
+            lines.append(f"feedback: {step.feedback}")
+        return lines
 
     def _parse(self, raw: str, viewport: tuple[int, int] | None) -> PlannerDecision:
         """Turn the raw response into a validated decision.

@@ -2,6 +2,7 @@ import argparse
 import logging
 import os
 from datetime import datetime
+from typing import get_args
 
 from dotenv import load_dotenv
 from openadapt_evals.adapters.base import BenchmarkAction
@@ -10,7 +11,7 @@ from openadapt_evals.benchmarks.runner import EvaluationConfig, compute_metrics,
 
 from erp_agent.adapter.adapter import DolibarrAdapter
 from erp_agent.agent.agent import ErpAgent
-from erp_agent.agent.planner import ENVIRONMENT_DOLIBARR, Planner
+from erp_agent.agent.planner import ENVIRONMENT_DOLIBARR, HistoryField, Planner
 from erp_agent.desktop.browser import Browser
 from erp_agent.desktop.vnc_desktop import VncDesktop
 from erp_agent.dolibarr.dolibarr import Dolibarr
@@ -44,7 +45,15 @@ parser.add_argument(
     "--coordinates", default="normalized", choices=["normalized", "pixels"],
     help="erp: click coordinates the planner gives (normalized = 0-1000 grid)",
 )
+parser.add_argument(
+    "--history", default="action",
+    help="erp: what each history step shows, comma-separated from observation, reasoning, action; "
+    "'none' for feedback only",
+)
 args = parser.parse_args()
+history_fields = [] if args.history == "none" else args.history.split(",")
+if unknown := set(history_fields) - set(get_args(HistoryField)):
+    parser.error(f"unknown --history fields: {', '.join(sorted(unknown))}")
 if args.agent == "scripted" and not args.no_actions and (args.all or args.task not in SCRIPTS):
     parser.error("no script for " + ("--all (use --no-actions)" if args.all else f"task {args.task!r}"))
 if args.thinking_level and args.provider != "google":
@@ -66,9 +75,14 @@ else:
         environment=ENVIRONMENT_DOLIBARR,
         thinking_level=args.thinking_level,
         coordinates=args.coordinates,
+        history_fields=history_fields,
     ))
     # The run directory is overwritten when the name repeats, so it holds the settings and the time.
-    model_id = f"{args.model}-thinking_{args.thinking_level or 'default'}-coords_{args.coordinates}"
+    history_id = "+".join(agent.planner.history_fields) or "none"
+    model_id = (
+        f"{args.model}-thinking_{args.thinking_level or 'default'}-coords_{args.coordinates}"
+        f"-history_{history_id}"
+    )
     run_name = f"{label}-erp-{model_id}-{datetime.now():%Y%m%d_%H%M%S}"
 config = EvaluationConfig(
     output_dir="data/runs", run_name=run_name, model_id=model_id, enable_live_tracking=False,

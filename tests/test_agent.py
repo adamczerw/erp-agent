@@ -126,7 +126,7 @@ def test_normalized_click_stays_on_the_grid_in_the_history(normalized, model):
 
     [step] = normalized.planner.history
     assert step.actually_executed is None
-    assert normalized.planner._format_history() == "1. click (88, 96)"
+    assert normalized.planner._format_history() == "1. action: click (88, 96)"
 
 
 def test_non_click_does_not_call_the_grounder(agent, grounder, model):
@@ -252,7 +252,7 @@ def test_executed_click_is_shown_in_the_next_prompt(agent, model):
     model.return_value = CLICK
     agent.act(_obs(), TASK)
     agent.act(_obs(), TASK)
-    assert '1. click "Save draft" -> click (412, 230) on "Save draft"' in model.call_args.args[0]
+    assert '1. action: click "Save draft" -> click (412, 230) on "Save draft"' in model.call_args.args[0]
 
 
 def test_runner_history_is_ignored(agent, model):

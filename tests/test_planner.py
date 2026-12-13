@@ -259,12 +259,13 @@ def test_history_lines_describe_decision_execution_and_feedback():
     planner.record(planner_module.PlannerDecision("DONE", "r"))
 
     assert planner._format_history().splitlines() == [
-        '1. click "New Third Party" -> click (70, 233)',
-        '2. type "A \\"B\\"\\n"',
-        "3. key ctrl+a",
-        "4. scroll down",
-        '5. click "Save" -> wait (grounding failed: no matching element)',
-        "6. DONE",
+        '1. action: click "New Third Party" -> click (70, 233)',
+        '2. action: type "A \\"B\\"\\n"',
+        "3. action: key ctrl+a",
+        "4. action: scroll down",
+        '5. action: click "Save" -> wait',
+        "   feedback: grounding failed: no matching element",
+        "6. action: DONE",
     ]
 
 
@@ -272,14 +273,90 @@ def test_history_shows_only_the_last_steps_with_their_numbers():
     planner = Planner("m", max_history=2)
     for _ in range(5):
         planner.record(_command("wait"))
-    assert planner._format_history().splitlines() == ["(3 earlier steps not shown)", "4. wait", "5. wait"]
+    assert planner._format_history().splitlines() == [
+        "(3 earlier steps not shown)", "4. action: wait", "5. action: wait",
+    ]
 
 
 def test_invalid_output_shows_its_reason():
     planner = Planner("m")
     invalid = Planner._invalid("raw", "click needs a non-empty 'target'")
     planner.record(invalid, feedback=invalid.invalid)
-    assert planner._format_history() == "1. wait (invalid output: click needs a non-empty 'target')"
+    assert planner._format_history().splitlines() == [
+        "1. action: wait",
+        "   feedback: invalid output: click needs a non-empty 'target'",
+    ]
+
+
+def _thought(observation, reasoning, **fields):
+    return planner_module.PlannerDecision(
+        "COMMAND", reasoning, observation=observation, action_type="click", target="Save", **fields
+    )
+
+
+def test_history_shows_observation_reasoning_and_action_in_that_order():
+    planner = Planner("m", history_fields=["action", "reasoning", "observation"])
+    planner.record(_thought("Invoice:\n10  x Banana.", "Now the order."), "click (1, 2)")
+    assert planner.history_fields == ("observation", "reasoning", "action")
+    assert planner._format_history().splitlines() == [
+        "1. observation: Invoice: 10 x Banana.",
+        "   reasoning: Now the order.",
+        '   action: click "Save" -> click (1, 2)',
+    ]
+
+
+@pytest.mark.parametrize("fields, expected", [
+    (["observation"], ["1. observation: a form"]),
+    (["reasoning"], ["1. reasoning: next"]),
+    (["action"], ['1. action: click "Save"']),
+    (["observation", "action"], ["1. observation: a form", '   action: click "Save"']),
+])
+def test_history_shows_only_the_chosen_fields(fields, expected):
+    planner = Planner("m", history_fields=fields)
+    planner.record(_thought("a form", "next"))
+    assert planner._format_history().splitlines() == expected
+
+
+def test_history_leaves_out_empty_text_fields():
+    planner = Planner("m", history_fields=["observation", "reasoning", "action"])
+    planner.record(Planner._invalid("raw", "bad"), feedback="invalid output: bad")
+    assert planner._format_history().splitlines() == ["1. action: wait", "   feedback: invalid output: bad"]
+
+
+def test_empty_history_fields_show_only_feedback():
+    planner = Planner("m", history_fields=[])
+    planner.record(_thought("a form", "next"))
+    planner.record(_thought("a form", "next"), feedback="bad key")
+    planner.record(_thought("a form", "next"))
+    assert planner._format_history() == "2. feedback: bad key"
+
+
+def test_empty_history_fields_without_feedback_give_the_step_count():
+    planner = Planner("m", history_fields=())
+    planner.record(_thought("a form", "next"))
+    planner.record(_thought("a form", "next"))
+    assert planner._format_history() == "(2 earlier steps not shown)"
+
+
+@pytest.mark.parametrize("fields", ["action", ["action", "screenshot"]])
+def test_history_fields_are_validated(fields):
+    with pytest.raises(ValueError, match="history_fields"):
+        Planner("m", history_fields=fields)
+
+
+@pytest.mark.parametrize("grounded, fields, present, absent", [
+    (True, ["action"], ['"-> ..."', '"grounding failed"'], ["your own"]),
+    (False, ["action"], ['"invalid output"'], ['"-> ..."', "grounding"]),
+    (True, ["observation", "action"], ["your own observation from that step", '"-> ..."'], ["reasoning from"]),
+    (True, ["observation", "reasoning"], ["your own observation and reasoning"], ['"-> ..."']),
+    (False, [], ['"feedback"'], ["your own", '"-> ..."', "grounding"]),
+])
+def test_history_rule_matches_the_configuration(grounded, fields, present, absent):
+    system, _ = Planner("m", grounded=grounded, history_fields=fields)._build_prompt(TASK, SCREEN)
+    for text in present:
+        assert text in system
+    for text in absent:
+        assert text not in system
 
 
 def test_add_feedback_goes_to_the_last_step():
@@ -295,6 +372,6 @@ def test_user_prompt_contains_the_history():
     planner = Planner("m")
     planner.record(_command("click", target="Save"), "click (1, 2)")
     _, prompt = planner._build_prompt(TASK, SCREEN)
-    assert '<history>\n1. click "Save" -> click (1, 2)\n</history>' in prompt
+    assert '<history>\n1. action: click "Save" -> click (1, 2)\n</history>' in prompt
     planner.reset()
     assert "first step" in planner._build_prompt(TASK, SCREEN)[1]
