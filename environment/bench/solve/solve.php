@@ -27,6 +27,7 @@ require_once DOL_DOCUMENT_ROOT.'/product/stock/class/entrepot.class.php';
 require_once DOL_DOCUMENT_ROOT.'/commande/class/commande.class.php';
 require_once DOL_DOCUMENT_ROOT.'/compta/facture/class/facture.class.php';
 require_once DOL_DOCUMENT_ROOT.'/compta/paiement/class/paiement.class.php';
+require_once DOL_DOCUMENT_ROOT.'/core/lib/admin.lib.php';
 
 $task = $argv[1] ?? '';
 
@@ -91,7 +92,7 @@ function new_customer($name, $fields)
 }
 
 /**
- * Draft document (Commande or Facture) with product lines at the product's own price, validated, PDF generated.
+ * Draft document (Commande, Facture or Propal) with product lines at the product's own price, validated, PDF generated.
  * $lines: label => quantity, or label => array(quantity, discount in percent).
  */
 function validated_document($doc, $soc, $lines)
@@ -121,14 +122,20 @@ function validate_with_pdf($doc)
 	check($doc->generateDocument($doc->model_pdf, $langs), $doc, 'PDF');
 }
 
-/** "Enter payment" on a validated invoice: the remaining amount by credit transfer, "close paid invoices" ticked. */
-function pay_in_full($invoice, $soc)
+/**
+ * "Enter payment" on a validated invoice by credit transfer, "close paid invoices" ticked.
+ * $amount: null pays the remaining amount; a smaller amount leaves the invoice open (partly paid).
+ */
+function pay_by_transfer($invoice, $soc, $amount = null)
 {
 	global $db, $user;
 	$invoice->fetch($invoice->id);
+	if ($amount === null) {
+		$amount = $invoice->total_ttc - $invoice->getSommePaiement();
+	}
 	$payment = new Paiement($db);
 	$payment->datepaye = dol_now();
-	$payment->amounts = array($invoice->id => price2num($invoice->total_ttc - $invoice->getSommePaiement(), 'MT'));
+	$payment->amounts = array($invoice->id => price2num($amount, 'MT'));
 	$payment->paiementcode = 'VIR';
 	$payment->paiementid = dol_getIdFromCode($db, 'VIR', 'c_paiement', 'code', 'id', 1);
 	check($payment->create($user, 1, $soc), $payment, 'payment');
@@ -188,7 +195,7 @@ switch ($task) {
 	case 'M4':
 		$invoice = new Facture($db);
 		check($invoice->fetch(0, 'IN2612-0002'), $invoice, 'invoice IN2612-0002');
-		pay_in_full($invoice, thirdparty('Xmoto'));
+		pay_by_transfer($invoice, thirdparty('Xmoto'));
 		break;
 
 	case 'H1':
@@ -223,10 +230,59 @@ switch ($task) {
 		$invoice->model_pdf = getDolGlobalString('FACTURE_ADDON_PDF');
 		check($invoice->createFromOrder($order, $user), $invoice, 'invoice from order');
 		validate_with_pdf($invoice);
-		pay_in_full($invoice, $soc);
+		pay_by_transfer($invoice, $soc);
+		break;
+
+	case 'H5':
+		$invoice = new Facture($db);
+		check($invoice->fetch(0, 'IN2612-0002'), $invoice, 'invoice IN2612-0002');
+		pay_by_transfer($invoice, thirdparty('Xmoto'), 12.00);
+		// "Classify 'Paid partially'", reason "discount granted because payment was made before term".
+		$invoice->fetch($invoice->id);
+		check($invoice->setPaid($user, Facture::CLOSECODE_DISCOUNTVAT, ''), $invoice, 'classify paid partially');
+		break;
+
+	case 'H6':
+		// Home > Setup > Modules: enable "Commercial proposals" (what admin/modules.php does on action=set).
+		$result = activateModule('modPropale');
+		if (!empty($result['errors'])) {
+			fwrite(STDERR, "ERROR: enable modPropale: ".implode('; ', $result['errors'])."\n");
+			exit(1);
+		}
+		dolibarr_set_const($db, 'MAIN_IHM_PARAMS_REV', getDolGlobalInt('MAIN_IHM_PARAMS_REV') + 1, 'chaine', 0, '', $conf->entity);
+		// In the GUI the next page load sees the module; here the config and rights must be reloaded.
+		$conf->setValues($db);
+		$user->loadRights('', 1);
+		require_once DOL_DOCUMENT_ROOT.'/comm/propal/class/propal.class.php';
+		$proposal = new Propal($db);  // reads PROPALE_VALIDITY_DURATION, so only after the reload
+		$proposal->model_pdf = getDolGlobalString('PROPALE_ADDON_PDF');
+		validated_document($proposal, thirdparty('Vistula Trading'), array('Lemon' => 50));
+		break;
+
+	// Memory tasks: a value read on one screen is entered on another one.
+
+	case 'M5':
+		$soc = thirdparty('Odra Produce');
+		$soc->phone = thirdparty('Tatra Farm Supply')->phone;
+		check($soc->update($soc->id, $user), $soc, 'update phone');
+		break;
+
+	case 'M6':
+		$source = thirdparty('Old Town Cafe');
+		new_customer('Nova Bakery', array('address' => $source->address, 'zip' => $source->zip, 'town' => $source->town));
+		break;
+
+	case 'H7':
+		// The product and quantity of Xmoto's unpaid invoice IN2612-0002.
+		$invoice = new Facture($db);
+		check($invoice->fetch(0, 'IN2612-0002'), $invoice, 'invoice IN2612-0002');
+		$line = $invoice->lines[0];
+		$order = new Commande($db);
+		$order->model_pdf = getDolGlobalString('COMMANDE_ADDON_PDF');
+		validated_document($order, thirdparty('Xmoto'), array($line->product_label => (float) $line->qty));
 		break;
 
 	default:
-		exit("usage: php solve.php E1|E2|E3|M1|M2|M3|M4|H1|H2|H3|H4\n");
+		exit("usage: php solve.php E1|E2|E3|M1|M2|M3|M4|M5|M6|H1|H2|H3|H4|H5|H6|H7\n");
 }
 echo "$task solved\n";

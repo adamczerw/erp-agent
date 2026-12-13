@@ -1,0 +1,30 @@
+{
+  "task_id": "partial-payment-discount-xmoto",
+  "instruction": "Xmoto paid 12.00 for invoice IN2612-0002 by credit transfer. The remaining amount is an early payment discount they were allowed to take. Record the payment and close the invoice.",
+  "domain": "web",
+  "initial_state_ref": "http://host.docker.internal/",
+  "time_limit_steps": 30,
+  "raw_config": {
+    "difficulty": "hard",
+    "module": "facture",
+    "key": "H5"
+  },
+  "evaluation_spec": {
+    "checks": [
+      {
+        "name": "invoice_closed_discount",
+        "sql": "SELECT COUNT(*) FROM llx_facture WHERE rowid = 2 AND BINARY ref = 'IN2612-0002' AND fk_statut = 2 AND close_code = 'discount_vat'",
+        "expected": "1"
+      },
+      {
+        "name": "payment_12",
+        "sql": "SELECT COUNT(*) FROM llx_paiement_facture pf JOIN llx_paiement p ON p.rowid = pf.fk_paiement JOIN llx_c_paiement cp ON cp.id = p.fk_paiement WHERE pf.fk_facture = 2 AND pf.amount = 12.00 AND cp.code = 'VIR'",
+        "expected": "1"
+      }
+    ],
+    "expected_row_deltas": {
+      "llx_paiement": 1,
+      "llx_paiement_facture": 1
+    }
+  }
+}

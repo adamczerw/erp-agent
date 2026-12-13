@@ -1,0 +1,33 @@
+{
+  "task_id": "copy-phone-tatra-to-odra",
+  "instruction": "Set the phone number of the third party \"Odra Produce\" to the same number as \"Tatra Farm Supply\".",
+  "domain": "web",
+  "initial_state_ref": "http://host.docker.internal/",
+  "time_limit_steps": 25,
+  "raw_config": {
+    "difficulty": "medium",
+    "module": "societe",
+    "category": "memory",
+    "key": "M5"
+  },
+  "evaluation_spec": {
+    "checks": [
+      {
+        "name": "phone_copied",
+        "sql": "SELECT COUNT(*) FROM llx_societe WHERE rowid = 10 AND BINARY nom = 'Odra Produce' AND REPLACE(REPLACE(phone, ' ', ''), '-', '') = '+48683960432'",
+        "expected": "1"
+      },
+      {
+        "name": "source_intact",
+        "sql": "SELECT COUNT(*) FROM llx_societe WHERE rowid = 9 AND BINARY nom = 'Tatra Farm Supply' AND phone = '+48683960432' AND town = 'Zakopane'",
+        "expected": "1"
+      },
+      {
+        "name": "rest_intact",
+        "sql": "SELECT COUNT(*) FROM llx_societe WHERE rowid = 10 AND address = 'ul. Swidnicka 30' AND zip = '50-001' AND town = 'Wroclaw' AND email = 'office@odra-produce.example' AND client = 1",
+        "expected": "1"
+      }
+    ],
+    "expected_row_deltas": {}
+  }
+}

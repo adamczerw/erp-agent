@@ -1,0 +1,37 @@
+{
+  "task_id": "order-from-unpaid-invoice-xmoto",
+  "instruction": "Xmoto has one unpaid invoice. Create and validate a sales order for Xmoto with the same product and quantity as that invoice.",
+  "domain": "web",
+  "initial_state_ref": "http://host.docker.internal/",
+  "time_limit_steps": 40,
+  "raw_config": {
+    "difficulty": "hard",
+    "module": "facture+commande",
+    "category": "memory",
+    "key": "H7"
+  },
+  "evaluation_spec": {
+    "checks": [
+      {
+        "name": "order_validated",
+        "sql": "SELECT COUNT(*) FROM llx_commande WHERE rowid > 1 AND fk_soc = 1 AND fk_statut = 1 AND total_ht = 10.00",
+        "expected": "1"
+      },
+      {
+        "name": "ten_bananas",
+        "sql": "SELECT COUNT(*) FROM llx_commandedet d JOIN llx_commande c ON c.rowid = d.fk_commande WHERE c.rowid > 1 AND d.fk_product = 1 AND d.qty = 10",
+        "expected": "1"
+      },
+      {
+        "name": "no_other_lines",
+        "sql": "SELECT COUNT(*) FROM llx_commandedet WHERE fk_commande > 1",
+        "expected": "1"
+      }
+    ],
+    "expected_row_deltas": {
+      "llx_commande": 1,
+      "llx_commandedet": 1,
+      "llx_ecm_files": 1
+    }
+  }
+}

@@ -1,0 +1,26 @@
+{
+  "task_id": "copy-address-nova-bakery",
+  "instruction": "Create a customer \"Nova Bakery\" with the same address, zip code and town as \"Old Town Cafe\".",
+  "domain": "web",
+  "initial_state_ref": "http://host.docker.internal/",
+  "time_limit_steps": 30,
+  "raw_config": {
+    "difficulty": "medium",
+    "module": "societe",
+    "category": "memory",
+    "key": "M6"
+  },
+  "evaluation_spec": {
+    "checks": [
+      {
+        "name": "nova_created",
+        "sql": "SELECT COUNT(*) FROM llx_societe WHERE BINARY nom = 'Nova Bakery' AND address = 'ul. Grodzka 7' AND zip = '31-001' AND town = 'Krakow' AND client IN (1, 3) AND fournisseur = 0",
+        "expected": "1"
+      }
+    ],
+    "expected_row_deltas": {
+      "llx_societe": 1,
+      "llx_societe_commerciaux": 1
+    }
+  }
+}
