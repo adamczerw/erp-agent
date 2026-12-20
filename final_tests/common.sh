@@ -1,9 +1,16 @@
 # Sourced by the test scripts: the variants and how one is run.
 # A run is one variant on all tasks, saved in data/runs/final/<variant>/<repetition>/.
+#
+#   final_tests/1_thinking.sh      each variant once
+#   final_tests/1_thinking.sh 3    up to 3 runs of each variant: finished ones are skipped, never overwritten
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
-REPETITIONS=3
+REPETITIONS=${1:-1}  # the argument of the script that sources this file
+if [[ ! $REPETITIONS =~ ^[1-9][0-9]*$ ]]; then
+    echo "usage: $0 [number of runs of each variant, default 1]" >&2
+    exit 1
+fi
 PYTHON=../.venv/bin/python
 # An outage breaks every remaining task: such a run is repeated after a pause. One or two broken tasks only give a warning.
 ATTEMPTS=3
@@ -86,7 +93,7 @@ sys.exit(len(broken) >= max_broken)
 PY
 }
 
-# Every variant once, then the second and third repetition: a change on Google's side affects all alike.
+# Every variant once, then the second repetition and so on: a change on Google's side affects all alike.
 run_test() {  # <variant>...
     require_commit
     if pgrep -f "run\.py .*--agent" > /dev/null; then
@@ -99,4 +106,5 @@ run_test() {  # <variant>...
             run_once "$variant" "$repetition"
         done
     done
+    echo "== $REPETITIONS of each variant done. For more, give a higher number, e.g. $0 $((REPETITIONS + 1))"
 }
