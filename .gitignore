@@ -235,6 +235,8 @@ experiments
 environment/bench/results/
 environment/bench/baseline/
 environment/bench/baseline.bak*/
+# Tasks outside the final set
+/archived_tasks/
 # Local start/stop script for the work environment
 /dev.sh
 scripts

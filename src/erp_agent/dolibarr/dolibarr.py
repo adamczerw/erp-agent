@@ -1,3 +1,4 @@
+import gzip
 import shutil
 import subprocess
 import tarfile
@@ -87,17 +88,29 @@ class Dolibarr:
                 deltas[table] = delta
         return deltas
 
+    def dump(self, path: str | Path) -> None:
+        """Save the whole DB as gzipped SQL: one INSERT per row, in primary key order, so dumps can be diffed."""
+        sql = self._db_exec(
+            "mariadb-dump", "--single-transaction", "--hex-blob", "--skip-extended-insert",
+            "--complete-insert", "--order-by-primary", "--skip-dump-date", self.db_name,
+        )
+        with gzip.open(path, "wt", encoding="utf-8") as f:
+            f.write(sql)
+
     def _mariadb(self, *args: str, stdin=subprocess.DEVNULL) -> str:
+        return self._db_exec("mariadb", *args, stdin=stdin)
+
+    def _db_exec(self, program: str, *args: str, stdin=subprocess.DEVNULL) -> str:
         cmd = [
             "docker", "exec", "-i", self.db_container_name,
-            "mariadb", f"-u{self.db_root_user}", f"-p{self.db_root_password}", *args,
+            program, f"-u{self.db_root_user}", f"-p{self.db_root_password}", *args,
         ]
         try:
             result = subprocess.run(
                 cmd, stdin=stdin, capture_output=True, encoding="utf-8", check=True, timeout=self.timeout
             )
         except subprocess.CalledProcessError as e:
-            raise DolibarrError(f"mariadb exited with {e.returncode}: {e.stderr.strip()}") from e
+            raise DolibarrError(f"{program} exited with {e.returncode}: {e.stderr.strip()}") from e
         except subprocess.TimeoutExpired as e:
-            raise DolibarrError(f"mariadb timed out after {self.timeout} s") from e
+            raise DolibarrError(f"{program} timed out after {self.timeout} s") from e
         return result.stdout

@@ -160,6 +160,7 @@ def _call_gemini(
         raise
     latency_s = time.monotonic() - start  # all attempts together
 
+    finish = resp.candidates[0].finish_reason if resp.candidates else None
     usage = resp.usage_metadata
     if usage:
         input_tokens = usage.prompt_token_count or 0
@@ -169,10 +170,9 @@ def _call_gemini(
         cost = get_cost_tracker().track_api_call(model, input_tokens, output_tokens, label=cost_label)
         _log_usage(
             model, cost_label, thinking_level, input_tokens, output_tokens, thinking_tokens, cost,
-            latency_s=latency_s,
+            latency_s=latency_s, finish_reason=finish.name if finish else None,
         )
 
-    finish = resp.candidates[0].finish_reason if resp.candidates else None
     if finish != types.FinishReason.STOP:
         logger.warning("Gemini %s finished with %s (max_tokens=%d)", model, finish, max_tokens)
     return resp.text or ""
@@ -181,7 +181,7 @@ def _call_gemini(
 def _log_usage(
     model: str, label: str, thinking_level: str | None,
     input_tokens: int, output_tokens: int, thinking_tokens: int, cost: float,
-    *, latency_s: float | None = None, error: str | None = None,
+    *, latency_s: float | None = None, finish_reason: str | None = None, error: str | None = None,
 ) -> None:
     record = {
         "time": datetime.now().isoformat(timespec="seconds"),
@@ -193,6 +193,7 @@ def _log_usage(
         "thinking_tokens": thinking_tokens,
         "cost_usd": round(cost, 6),
         "latency_s": round(latency_s, 2) if latency_s is not None else None,
+        "finish_reason": finish_reason,  # "MAX_TOKENS": the response was cut off
     }
     if error:
         record["error"] = error

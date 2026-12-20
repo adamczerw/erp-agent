@@ -23,7 +23,8 @@ HistoryField = Literal["observation", "reasoning", "action"]
 GRID = 1000  # "normalized": both axes go from 0 to GRID, whatever the screenshot size
 MODIFIERS = ("ctrl", "alt", "shift")
 SCROLL_DIRECTIONS = ("up", "down")
-MAX_TOKENS = 4096  # response limit; for Gemini it includes thinking tokens
+MAX_TOKENS = 16384  # response limit; for Gemini it includes thinking tokens
+TIMEOUT_S = 120  # one attempt; 4096 tokens took 20-39 s
 
 
 @dataclass
@@ -268,6 +269,7 @@ class Planner:
             model=self.model,
             provider=self.provider,
             max_tokens=MAX_TOKENS,
+            timeout=TIMEOUT_S,
             thinking_level=self.thinking_level,
             cost_label="planner",
         )

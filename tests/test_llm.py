@@ -119,3 +119,21 @@ def test_failed_gemini_call_is_logged_and_raised(usage_log, gemini):
     record = json.loads(usage_log.read_text())
     assert record["error"] == "TimeoutError: attempts exhausted"
     assert record["latency_s"] >= 0 and record["cost_usd"] == 0
+
+
+def test_finish_reason_is_logged(usage_log, monkeypatch):
+    from types import SimpleNamespace
+
+    from google.genai import types
+
+    response = SimpleNamespace(
+        text="{",
+        candidates=[SimpleNamespace(finish_reason=types.FinishReason.MAX_TOKENS)],
+        usage_metadata=SimpleNamespace(prompt_token_count=100, thoughts_token_count=40, candidates_token_count=10),
+    )
+    client = SimpleNamespace(models=SimpleNamespace(generate_content=lambda **kwargs: response))
+    monkeypatch.setattr(llm, "_gemini_client", lambda: client)
+    llm.call_model("hi", model="gemini-4-hydrogen", provider="google")
+    record = json.loads(usage_log.read_text())
+    assert record["finish_reason"] == "MAX_TOKENS"
+    assert record["output_tokens"] == 50

@@ -2,6 +2,7 @@ import argparse
 import logging
 import os
 from datetime import datetime
+from pathlib import Path
 from typing import get_args
 
 from dotenv import load_dotenv
@@ -15,6 +16,10 @@ from erp_agent.agent.planner import ENVIRONMENT_DOLIBARR, HistoryField, Planner
 from erp_agent.desktop.browser import Browser
 from erp_agent.desktop.vnc_desktop import VncDesktop
 from erp_agent.dolibarr.dolibarr import Dolibarr
+from erp_agent.run_log import RunLog
+
+RUNS_DIR = Path("data/runs")
+ADDRESS_FILE = Path("data/env/address")
 
 # Hand-written action sequences, one per task. Coordinates are pixels on the 1280x800 screen.
 SCRIPTS = {
@@ -26,7 +31,7 @@ SCRIPTS = {
 }
 
 parser = argparse.ArgumentParser()
-parser.add_argument("address")
+parser.add_argument("address", nargs="?", help=f"VNC address of the desktop (default: read from {ADDRESS_FILE})")
 which = parser.add_mutually_exclusive_group()
 which.add_argument("--task", default="terminal-hello")
 which.add_argument(
@@ -51,7 +56,15 @@ parser.add_argument(
     "'none' for feedback only",
 )
 parser.add_argument("--max-history", type=int, default=10, help="erp: number of recent steps shown in the prompt")
+parser.add_argument(
+    "--name",
+    help="run directory under data/runs, e.g. hydrogen-low/E1-1 (default: built from the task, settings and time)",
+)
 args = parser.parse_args()
+if not args.address:
+    if not ADDRESS_FILE.is_file():
+        parser.error(f"no address given and {ADDRESS_FILE} doesn't exist")
+    args.address = ADDRESS_FILE.read_text().strip()
 history_fields = [] if args.history == "none" else args.history.split(",")
 if unknown := set(history_fields) - set(get_args(HistoryField)):
     parser.error(f"unknown --history fields: {', '.join(sorted(unknown))}")
@@ -61,6 +74,10 @@ if args.agent == "scripted" and not args.no_actions and (args.all or args.task n
     parser.error("no script for " + ("--all (use --no-actions)" if args.all else f"task {args.task!r}"))
 if args.thinking_level and args.provider != "google":
     parser.error("--thinking-level works only with --provider google")
+
+# The runner overwrites an existing run directory without asking.
+if args.name and (RUNS_DIR / args.name).exists():
+    parser.error(f"run {args.name!r} already exists in {RUNS_DIR}")
 
 load_dotenv()
 logging.basicConfig(level=logging.INFO)
@@ -88,9 +105,7 @@ else:
         f"-history_{history_id}-maxhist_{args.max_history}"
     )
     run_name = f"{label}-erp-{model_id}-{datetime.now():%Y%m%d_%H%M%S}"
-config = EvaluationConfig(
-    output_dir="data/runs", run_name=run_name, model_id=model_id, enable_live_tracking=False,
-)
+run_name = args.name or run_name
 
 with VncDesktop(args.address, os.environ["VNC_PASSWORD"]) as desktop:
     # Tasks with an evaluation_spec are checked in the Dolibarr DB, so they need the backend
@@ -108,6 +123,12 @@ with VncDesktop(args.address, os.environ["VNC_PASSWORD"]) as desktop:
         )
         browser = Browser()
     adapter = DolibarrAdapter(desktop, backend=backend, browser=browser)
+    run_log = RunLog(RUNS_DIR / run_name, desktop, backend)
+    config = EvaluationConfig(
+        output_dir=str(RUNS_DIR), run_name=run_name, model_id=model_id, enable_live_tracking=False,
+        on_step=run_log.on_step, on_task_complete=run_log.on_task_complete,
+    )
+    run_log.save_config(vars(args))
     results = evaluate_agent_on_benchmark(agent, adapter, task_ids=[task.task_id for task in tasks], config=config)
 
 for result in results:
