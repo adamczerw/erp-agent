@@ -39,6 +39,8 @@ GEMINI_PRICING = {
     "gemini-4-hydrogen": {"input": 1.50, "output": 7.50},
     "gemini-4-argon": {"input": 4.00, "output": 20.00},
     "gemini-4-carbon": {"input": 4.00, "output": 20.00},
+    "gemini-3.8-flash": {"input": 0.75, "output": 3.75},
+    "gemini-3.5-flash-lite": {"input": 0.30, "output": 2.50},
 }
 API_PRICING.update(GEMINI_PRICING)
 

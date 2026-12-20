@@ -1,0 +1,45 @@
+{
+  "task_id": "restock-main-warehouse-below-40",
+  "instruction": "In \"Main warehouse\", bring the stock of every product that has fewer than 40 units there up to exactly 50 units.",
+  "domain": "web",
+  "initial_state_ref": "http://host.docker.internal/",
+  "time_limit_steps": 50,
+  "raw_config": {
+    "difficulty": "hard",
+    "module": "stock",
+    "category": "selection",
+    "key": "N2"
+  },
+  "evaluation_spec": {
+    "checks": [
+      {
+        "name": "cherry_main_50",
+        "sql": "SELECT reel FROM llx_product_stock WHERE fk_product = 8 AND fk_entrepot = 1",
+        "expected": "50"
+      },
+      {
+        "name": "strawberry_main_50",
+        "sql": "SELECT reel FROM llx_product_stock WHERE fk_product = 9 AND fk_entrepot = 1",
+        "expected": "50"
+      },
+      {
+        "name": "mango_main_50",
+        "sql": "SELECT reel FROM llx_product_stock WHERE fk_product = 13 AND fk_entrepot = 1",
+        "expected": "50"
+      },
+      {
+        "name": "exactly_40_intact",
+        "sql": "SELECT COUNT(*) FROM llx_product_stock WHERE fk_product IN (4, 20) AND fk_entrepot = 1 AND reel = 40",
+        "expected": "2"
+      },
+      {
+        "name": "store_intact",
+        "sql": "SELECT COUNT(*) FROM llx_product_stock WHERE fk_entrepot = 2 AND ((fk_product = 9 AND reel = 10) OR (fk_product = 13 AND reel = 5))",
+        "expected": "2"
+      }
+    ],
+    "expected_row_deltas": {
+      "llx_stock_mouvement": 3
+    }
+  }
+}

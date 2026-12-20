@@ -1,0 +1,37 @@
+{
+  "task_id": "invoice-cartons-mango-riverbend",
+  "instruction": "Riverbend Supermarkets wants 3 cartons of \"Mango\". Create an invoice for them.",
+  "domain": "web",
+  "initial_state_ref": "http://host.docker.internal/",
+  "time_limit_steps": 40,
+  "raw_config": {
+    "difficulty": "hard",
+    "module": "product+facture",
+    "category": "context",
+    "key": "H13"
+  },
+  "evaluation_spec": {
+    "checks": [
+      {
+        "name": "invoice_validated",
+        "sql": "SELECT COUNT(*) FROM llx_facture WHERE rowid > 2 AND fk_soc = 23 AND type = 0 AND fk_statut = 1 AND total_ht = 68.40",
+        "expected": "1"
+      },
+      {
+        "name": "mango_quantity",
+        "sql": "SELECT COUNT(*) FROM llx_facturedet WHERE fk_facture > 2 AND fk_product = 13 AND qty = 36",
+        "expected": "1"
+      },
+      {
+        "name": "no_other_lines",
+        "sql": "SELECT COUNT(*) FROM llx_facturedet WHERE fk_facture > 2",
+        "expected": "1"
+      }
+    ],
+    "expected_row_deltas": {
+      "llx_ecm_files": 1,
+      "llx_facture": 1,
+      "llx_facturedet": 1
+    }
+  }
+}

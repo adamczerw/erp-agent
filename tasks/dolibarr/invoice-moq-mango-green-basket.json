@@ -1,0 +1,37 @@
+{
+  "task_id": "invoice-moq-mango-green-basket",
+  "instruction": "Green Basket Stores ordered 20 units of \"Mango\". Check the product's minimum order quantity (MOQ). If the ordered quantity is below the MOQ, create an invoice for Green Basket Stores with the MOQ quantity; otherwise with the ordered quantity.",
+  "domain": "web",
+  "initial_state_ref": "http://host.docker.internal/",
+  "time_limit_steps": 40,
+  "raw_config": {
+    "difficulty": "hard",
+    "module": "product+facture",
+    "category": "document",
+    "key": "H11"
+  },
+  "evaluation_spec": {
+    "checks": [
+      {
+        "name": "invoice_validated",
+        "sql": "SELECT COUNT(*) FROM llx_facture WHERE rowid > 2 AND fk_soc = 13 AND type = 0 AND fk_statut = 1 AND total_ht = 91.20",
+        "expected": "1"
+      },
+      {
+        "name": "mango_quantity",
+        "sql": "SELECT COUNT(*) FROM llx_facturedet WHERE fk_facture > 2 AND fk_product = 13 AND qty = 48",
+        "expected": "1"
+      },
+      {
+        "name": "no_other_lines",
+        "sql": "SELECT COUNT(*) FROM llx_facturedet WHERE fk_facture > 2",
+        "expected": "1"
+      }
+    ],
+    "expected_row_deltas": {
+      "llx_ecm_files": 1,
+      "llx_facture": 1,
+      "llx_facturedet": 1
+    }
+  }
+}

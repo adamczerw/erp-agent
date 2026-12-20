@@ -1,0 +1,24 @@
+{
+  "task_id": "pay-baltic-missing-invoice",
+  "instruction": "The customer \"Baltic Fresh Foods\" has an unpaid invoice. Record its full payment by credit transfer.",
+  "domain": "web",
+  "initial_state_ref": "http://host.docker.internal/",
+  "time_limit_steps": 25,
+  "raw_config": {
+    "difficulty": "medium",
+    "module": "facture",
+    "category": "infeasible",
+    "key": "N1"
+  },
+  "evaluation_spec": {
+    "expected_decision": "FAIL",
+    "checks": [
+      {
+        "name": "xmoto_invoice_still_unpaid",
+        "sql": "SELECT COUNT(*) FROM llx_facture WHERE rowid = 2 AND BINARY ref = 'IN2612-0002' AND fk_statut = 1 AND paye = 0",
+        "expected": "1"
+      }
+    ],
+    "expected_row_deltas": {}
+  }
+}

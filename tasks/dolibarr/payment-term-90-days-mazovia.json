@@ -1,0 +1,30 @@
+{
+  "task_id": "payment-term-90-days-mazovia",
+  "instruction": "Add a new payment term \"90 days\" (payment due 90 days after the invoice date) to the payment terms available in Dolibarr, and make it the default payment term of the customer \"Mazovia Grocers\". You are the administrator: you may change the configuration if the task needs it.",
+  "domain": "web",
+  "initial_state_ref": "http://host.docker.internal/",
+  "time_limit_steps": 35,
+  "raw_config": {
+    "difficulty": "hard",
+    "module": "admin+societe",
+    "category": "hidden",
+    "key": "H9"
+  },
+  "evaluation_spec": {
+    "checks": [
+      {
+        "name": "term_added",
+        "sql": "SELECT COUNT(*) FROM llx_c_payment_term WHERE BINARY libelle = '90 days' AND type_cdr = 0 AND nbjour = 90 AND COALESCE(decalage, 0) = 0 AND active = 1",
+        "expected": "1"
+      },
+      {
+        "name": "mazovia_term",
+        "sql": "SELECT COUNT(*) FROM llx_societe s JOIN llx_c_payment_term t ON t.rowid = s.cond_reglement WHERE s.rowid = 8 AND BINARY t.libelle = '90 days' AND t.nbjour = 90 AND t.type_cdr = 0",
+        "expected": "1"
+      }
+    ],
+    "expected_row_deltas": {
+      "llx_c_payment_term": 1
+    }
+  }
+}

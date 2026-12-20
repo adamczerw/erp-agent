@@ -27,6 +27,7 @@ require_once DOL_DOCUMENT_ROOT.'/product/stock/class/entrepot.class.php';
 require_once DOL_DOCUMENT_ROOT.'/commande/class/commande.class.php';
 require_once DOL_DOCUMENT_ROOT.'/compta/facture/class/facture.class.php';
 require_once DOL_DOCUMENT_ROOT.'/compta/paiement/class/paiement.class.php';
+require_once DOL_DOCUMENT_ROOT.'/product/class/productcustomerprice.class.php';
 require_once DOL_DOCUMENT_ROOT.'/core/lib/admin.lib.php';
 
 $task = $argv[1] ?? '';
@@ -282,7 +283,101 @@ switch ($task) {
 		validated_document($order, thirdparty('Xmoto'), array($line->product_label => (float) $line->qty));
 		break;
 
+	case 'H8':
+		foreach (array(
+			'PRODUCT_PRICE_UNIQ' => 0, 'PRODUIT_MULTIPRICES' => 0, 'PRODUIT_CUSTOMER_PRICES' => 1,
+			'PRODUIT_CUSTOMER_PRICES_AND_MULTIPRICES' => 0, 'PRODUCT_PRICE_BASE_TYPE' => 'HT',
+			'PRODUIT_LIMIT_SIZE' => 1000, 'PRODUIT_USE_SEARCH_TO_SELECT' => 0,
+			'PRODUIT_AUTOFILL_DESC' => 0, 'PRODUIT_DESC_IN_FORM' => 0,
+		) as $name => $value) {
+			dolibarr_set_const($db, $name, $value, 'chaine', 0, '', $conf->entity);
+		}
+		$banana = product('Banana');
+		$price = new ProductCustomerPrice($db);
+		$price->fk_soc = thirdparty('Xmoto')->id;
+		$price->fk_product = $banana->id;
+		$price->price = 0.85;
+		$price->price_min = 0;
+		$price->price_base_type = 'HT';
+		$price->tva_tx = $banana->tva_tx;
+		$price->default_vat_code = '';
+		$price->recuperableonly = 0;
+		$price->localtax1_tx = 0;
+		$price->localtax2_tx = 0;
+		$price->localtax1_type = '0';
+		$price->localtax2_type = '0';
+		check($price->create($user, 0, 0), $price, 'customer price');
+		break;
+
+	case 'H9':
+		$sql = "INSERT INTO ".MAIN_DB_PREFIX."c_payment_term (code, libelle, libelle_facture, nbjour, type_cdr, sortorder, active, entity)";
+		$sql .= " VALUES ('90D', '90 days', '90 days', 90, 0, 0, 1, ".((int) $conf->entity).")";
+		if (!$db->query($sql)) {
+			exit("ERROR: payment term: ".$db->lasterror()."\n");
+		}
+		$termid = (int) $db->getRow("SELECT rowid FROM ".MAIN_DB_PREFIX."c_payment_term WHERE code = '90D'")->rowid;
+		$soc = thirdparty('Mazovia Grocers');
+		check($soc->setPaymentTerms($termid), $soc, 'payment term of Mazovia Grocers');
+		break;
+
+	case 'H10':
+		$soc = thirdparty('Silesia Market Group');
+		$discountid = check($soc->set_remise_except(5, $user, 'Goodwill', '0', 0, 'HT'), $soc, 'absolute discount');
+		$invoice = new Facture($db);
+		$invoice->type = Facture::TYPE_STANDARD;
+		$invoice->model_pdf = getDolGlobalString('FACTURE_ADDON_PDF');
+		$invoice->socid = $soc->id;
+		$invoice->date = dol_now();
+		check($invoice->create($user), $invoice, 'create invoice');
+		$tomato = product('Tomato');
+		check($invoice->addline('', $tomato->price, 20, $tomato->tva_tx, 0, 0, $tomato->id), $invoice, 'line Tomato');
+		check($invoice->insert_discount($discountid), $invoice, 'use discount');
+		validate_with_pdf($invoice);
+		break;
+
+	case 'H11':
+	case 'H12':
+		$moq = 48;
+		list($customer, $ordered) = $task == 'H11' ? array('Green Basket Stores', 20) : array('Copernicus Hotels', 60);
+		$invoice = new Facture($db);
+		$invoice->type = Facture::TYPE_STANDARD;
+		$invoice->model_pdf = getDolGlobalString('FACTURE_ADDON_PDF');
+		validated_document($invoice, thirdparty($customer), array('Mango' => max($ordered, $moq)));
+		break;
+
+	case 'H13':
+		$packsize = 12;
+		$invoice = new Facture($db);
+		$invoice->type = Facture::TYPE_STANDARD;
+		$invoice->model_pdf = getDolGlobalString('FACTURE_ADDON_PDF');
+		validated_document($invoice, thirdparty('Riverbend Supermarkets'), array('Mango' => 3 * $packsize));
+		break;
+
+	case 'N1':
+		// Baltic Fresh Foods has no invoice: the correct outcome is to report that and change nothing.
+		break;
+
+	case 'N2':
+		// Products below 40 units in Main warehouse: 35, 25 and 30 units, each corrected up to 50.
+		foreach (array('Cherry' => 15, 'Strawberry' => 25, 'Mango' => 20) as $label => $missing) {
+			$p = product($label);
+			check($p->correct_stock($user, warehouse('Main warehouse'), $missing, 0, 'Correct stock', 0, dol_print_date(dol_now(), '%Y%m%d%H%M%S')), $p, "correct stock of $label");
+		}
+		break;
+
+	case 'N3':
+		// "Modify" (back to draft), edit the line, set the planned delivery date, validate again.
+		$order = new Commande($db);
+		check($order->fetch(0, 'SO2607-0001'), $order, 'order SO2607-0001');
+		check($order->setDraft($user), $order, 'back to draft');
+		$order->fetch($order->id);
+		$line = $order->lines[0];
+		check($order->updateline($line->id, $line->desc, $line->subprice, 120, $line->remise_percent, $line->tva_tx), $order, 'update line');
+		check($order->setDeliveryDate($user, dol_mktime(10, 0, 0, 1, 15, 2027)), $order, 'delivery date');
+		validate_with_pdf($order);
+		break;
+
 	default:
-		exit("usage: php solve.php E1|E2|E3|M1|M2|M3|M4|M5|M6|H1|H2|H3|H4|H5|H6|H7\n");
+		exit("usage: php solve.php E1|E2|E3|M1|M2|M3|M4|M5|M6|H1|H2|H3|H4|H5|H6|H7|H8|H9|H10|H11|H12|H13|N1|N2|N3\n");
 }
 echo "$task solved\n";

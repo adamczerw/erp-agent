@@ -1,0 +1,36 @@
+{
+  "task_id": "customer-price-xmoto-banana",
+  "instruction": "Xmoto negotiated a special price for the product \"Banana\": 0.85 excl. tax. Set it up as a customer price, so that it applies only to Xmoto and is used automatically in their future orders and invoices. Other customers keep the current price. You are the administrator: you may change the configuration if the task needs it.",
+  "domain": "web",
+  "initial_state_ref": "http://host.docker.internal/",
+  "time_limit_steps": 35,
+  "raw_config": {
+    "difficulty": "hard",
+    "module": "product+admin",
+    "category": "hidden",
+    "key": "H8"
+  },
+  "evaluation_spec": {
+    "checks": [
+      {
+        "name": "customer_prices_enabled",
+        "sql": "SELECT COUNT(*) FROM llx_const WHERE name = 'PRODUIT_CUSTOMER_PRICES' AND value = '1'",
+        "expected": "1"
+      },
+      {
+        "name": "xmoto_banana_price",
+        "sql": "SELECT COUNT(*) FROM llx_product_customer_price WHERE fk_product = 1 AND fk_soc = 1 AND price = 0.85 AND price_base_type = 'HT'",
+        "expected": "1"
+      },
+      {
+        "name": "base_price_intact",
+        "sql": "SELECT COUNT(*) FROM llx_product WHERE rowid = 1 AND price = 1.00",
+        "expected": "1"
+      }
+    ],
+    "expected_row_deltas": {
+      "llx_const": 7,
+      "llx_product_customer_price": 1
+    }
+  }
+}

@@ -1,6 +1,6 @@
 {
   "task_id": "order-invoice-payment-zielony",
-  "instruction": "For the customer \"Zielony Ogrod\" create and validate a sales order for 20 units of \"Tomato\" and 30 units of \"Potato\" with a 10% discount on the Potato line. Then create an invoice from this order, validate it and record its full payment by credit transfer.",
+  "instruction": "For the customer \"Zielony Ogrod\" create a sales order for 20 units of \"Tomato\" and 30 units of \"Potato\" with a 10% discount on the Potato line. Then create an invoice from this order and record its full payment by credit transfer.",
   "domain": "web",
   "initial_state_ref": "http://host.docker.internal/",
   "time_limit_steps": 60,

@@ -1,0 +1,33 @@
+{
+  "task_id": "update-order-quantity-date-xmoto",
+  "instruction": "Xmoto changed their order SO2607-0001: they want 120 units of \"Banana\" instead of 100, delivered on 15 January 2027. Update the order.",
+  "domain": "web",
+  "initial_state_ref": "http://host.docker.internal/",
+  "time_limit_steps": 35,
+  "raw_config": {
+    "difficulty": "medium",
+    "module": "commande",
+    "category": "revision",
+    "key": "N3"
+  },
+  "evaluation_spec": {
+    "checks": [
+      {
+        "name": "order_validated",
+        "sql": "SELECT COUNT(*) FROM llx_commande WHERE rowid = 1 AND BINARY ref = 'SO2607-0001' AND fk_soc = 1 AND fk_statut = 1",
+        "expected": "1"
+      },
+      {
+        "name": "banana_120",
+        "sql": "SELECT COUNT(*) FROM llx_commandedet WHERE fk_commande = 1 AND fk_product = 1 AND qty = 120 AND total_ht = 120.00",
+        "expected": "1"
+      },
+      {
+        "name": "delivery_date",
+        "sql": "SELECT COUNT(*) FROM llx_commande WHERE rowid = 1 AND DATE(date_livraison) = '2027-01-15'",
+        "expected": "1"
+      }
+    ],
+    "expected_row_deltas": {}
+  }
+}

@@ -43,3 +43,31 @@ M6	nova_created	SELECT COUNT(*) FROM llx_societe WHERE BINARY nom = 'Nova Bakery
 H7	order_validated	SELECT COUNT(*) FROM llx_commande WHERE rowid > 1 AND fk_soc = 1 AND fk_statut = 1 AND total_ht = 10.00	1
 H7	ten_bananas	SELECT COUNT(*) FROM llx_commandedet d JOIN llx_commande c ON c.rowid = d.fk_commande WHERE c.rowid > 1 AND d.fk_product = 1 AND d.qty = 10	1
 H7	no_other_lines	SELECT COUNT(*) FROM llx_commandedet WHERE fk_commande > 1	1
+H8	customer_prices_enabled	SELECT COUNT(*) FROM llx_const WHERE name = 'PRODUIT_CUSTOMER_PRICES' AND value = '1'	1
+H8	xmoto_banana_price	SELECT COUNT(*) FROM llx_product_customer_price WHERE fk_product = 1 AND fk_soc = 1 AND price = 0.85 AND price_base_type = 'HT'	1
+H8	base_price_intact	SELECT COUNT(*) FROM llx_product WHERE rowid = 1 AND price = 1.00	1
+H9	term_added	SELECT COUNT(*) FROM llx_c_payment_term WHERE BINARY libelle = '90 days' AND type_cdr = 0 AND nbjour = 90 AND COALESCE(decalage, 0) = 0 AND active = 1	1
+H9	mazovia_term	SELECT COUNT(*) FROM llx_societe s JOIN llx_c_payment_term t ON t.rowid = s.cond_reglement WHERE s.rowid = 8 AND BINARY t.libelle = '90 days' AND t.nbjour = 90 AND t.type_cdr = 0	1
+H10	discount_created	SELECT COUNT(*) FROM llx_societe_remise_except WHERE fk_soc = 7 AND amount_ht = 5.00 AND description = 'Goodwill'	1
+H10	invoice_validated	SELECT COUNT(*) FROM llx_facture WHERE rowid > 2 AND fk_soc = 7 AND type = 0 AND fk_statut = 1 AND total_ht = 11.00	1
+H10	twenty_tomatoes	SELECT COUNT(*) FROM llx_facturedet WHERE fk_facture > 2 AND fk_product = 16 AND qty = 20	1
+H10	discount_used	SELECT COUNT(*) FROM llx_facturedet d JOIN llx_societe_remise_except r ON r.rowid = d.fk_remise_except WHERE d.fk_facture > 2 AND r.fk_soc = 7 AND d.total_ht = -5.00	1
+H10	no_other_lines	SELECT COUNT(*) FROM llx_facturedet WHERE fk_facture > 2	2
+H11	invoice_validated	SELECT COUNT(*) FROM llx_facture WHERE rowid > 2 AND fk_soc = 13 AND type = 0 AND fk_statut = 1 AND total_ht = 91.20	1
+H11	mango_quantity	SELECT COUNT(*) FROM llx_facturedet WHERE fk_facture > 2 AND fk_product = 13 AND qty = 48	1
+H11	no_other_lines	SELECT COUNT(*) FROM llx_facturedet WHERE fk_facture > 2	1
+H12	invoice_validated	SELECT COUNT(*) FROM llx_facture WHERE rowid > 2 AND fk_soc = 19 AND type = 0 AND fk_statut = 1 AND total_ht = 114.00	1
+H12	mango_quantity	SELECT COUNT(*) FROM llx_facturedet WHERE fk_facture > 2 AND fk_product = 13 AND qty = 60	1
+H12	no_other_lines	SELECT COUNT(*) FROM llx_facturedet WHERE fk_facture > 2	1
+H13	invoice_validated	SELECT COUNT(*) FROM llx_facture WHERE rowid > 2 AND fk_soc = 23 AND type = 0 AND fk_statut = 1 AND total_ht = 68.40	1
+H13	mango_quantity	SELECT COUNT(*) FROM llx_facturedet WHERE fk_facture > 2 AND fk_product = 13 AND qty = 36	1
+H13	no_other_lines	SELECT COUNT(*) FROM llx_facturedet WHERE fk_facture > 2	1
+N1	xmoto_invoice_still_unpaid	SELECT COUNT(*) FROM llx_facture WHERE rowid = 2 AND BINARY ref = 'IN2612-0002' AND fk_statut = 1 AND paye = 0	1
+N2	cherry_main_50	SELECT reel FROM llx_product_stock WHERE fk_product = 8 AND fk_entrepot = 1	50
+N2	strawberry_main_50	SELECT reel FROM llx_product_stock WHERE fk_product = 9 AND fk_entrepot = 1	50
+N2	mango_main_50	SELECT reel FROM llx_product_stock WHERE fk_product = 13 AND fk_entrepot = 1	50
+N2	exactly_40_intact	SELECT COUNT(*) FROM llx_product_stock WHERE fk_product IN (4, 20) AND fk_entrepot = 1 AND reel = 40	2
+N2	store_intact	SELECT COUNT(*) FROM llx_product_stock WHERE fk_entrepot = 2 AND ((fk_product = 9 AND reel = 10) OR (fk_product = 13 AND reel = 5))	2
+N3	order_validated	SELECT COUNT(*) FROM llx_commande WHERE rowid = 1 AND BINARY ref = 'SO2607-0001' AND fk_soc = 1 AND fk_statut = 1	1
+N3	banana_120	SELECT COUNT(*) FROM llx_commandedet WHERE fk_commande = 1 AND fk_product = 1 AND qty = 120 AND total_ht = 120.00	1
+N3	delivery_date	SELECT COUNT(*) FROM llx_commande WHERE rowid = 1 AND DATE(date_livraison) = '2027-01-15'	1

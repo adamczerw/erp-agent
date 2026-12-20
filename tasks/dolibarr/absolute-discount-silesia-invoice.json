@@ -1,0 +1,48 @@
+{
+  "task_id": "absolute-discount-silesia-invoice",
+  "instruction": "Give the customer \"Silesia Market Group\" an absolute discount of 5.00 excl. tax with the reason \"Goodwill\". Then create and validate an invoice for Silesia Market Group with 20 units of \"Tomato\" and use this discount on it.",
+  "domain": "web",
+  "initial_state_ref": "http://host.docker.internal/",
+  "time_limit_steps": 45,
+  "raw_config": {
+    "difficulty": "hard",
+    "module": "societe+facture",
+    "category": "hidden",
+    "key": "H10"
+  },
+  "evaluation_spec": {
+    "checks": [
+      {
+        "name": "discount_created",
+        "sql": "SELECT COUNT(*) FROM llx_societe_remise_except WHERE fk_soc = 7 AND amount_ht = 5.00 AND description = 'Goodwill'",
+        "expected": "1"
+      },
+      {
+        "name": "invoice_validated",
+        "sql": "SELECT COUNT(*) FROM llx_facture WHERE rowid > 2 AND fk_soc = 7 AND type = 0 AND fk_statut = 1 AND total_ht = 11.00",
+        "expected": "1"
+      },
+      {
+        "name": "twenty_tomatoes",
+        "sql": "SELECT COUNT(*) FROM llx_facturedet WHERE fk_facture > 2 AND fk_product = 16 AND qty = 20",
+        "expected": "1"
+      },
+      {
+        "name": "discount_used",
+        "sql": "SELECT COUNT(*) FROM llx_facturedet d JOIN llx_societe_remise_except r ON r.rowid = d.fk_remise_except WHERE d.fk_facture > 2 AND r.fk_soc = 7 AND d.total_ht = -5.00",
+        "expected": "1"
+      },
+      {
+        "name": "no_other_lines",
+        "sql": "SELECT COUNT(*) FROM llx_facturedet WHERE fk_facture > 2",
+        "expected": "2"
+      }
+    ],
+    "expected_row_deltas": {
+      "llx_ecm_files": 1,
+      "llx_facture": 1,
+      "llx_facturedet": 2,
+      "llx_societe_remise_except": 1
+    }
+  }
+}

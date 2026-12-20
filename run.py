@@ -50,10 +50,13 @@ parser.add_argument(
     help="erp: what each history step shows, comma-separated from observation, reasoning, action; "
     "'none' for feedback only",
 )
+parser.add_argument("--max-history", type=int, default=10, help="erp: number of recent steps shown in the prompt")
 args = parser.parse_args()
 history_fields = [] if args.history == "none" else args.history.split(",")
 if unknown := set(history_fields) - set(get_args(HistoryField)):
     parser.error(f"unknown --history fields: {', '.join(sorted(unknown))}")
+if args.max_history < 1:
+    parser.error("--max-history must be at least 1")
 if args.agent == "scripted" and not args.no_actions and (args.all or args.task not in SCRIPTS):
     parser.error("no script for " + ("--all (use --no-actions)" if args.all else f"task {args.task!r}"))
 if args.thinking_level and args.provider != "google":
@@ -76,12 +79,13 @@ else:
         thinking_level=args.thinking_level,
         coordinates=args.coordinates,
         history_fields=history_fields,
+        max_history=args.max_history,
     ))
     # The run directory is overwritten when the name repeats, so it holds the settings and the time.
     history_id = "+".join(agent.planner.history_fields) or "none"
     model_id = (
         f"{args.model}-thinking_{args.thinking_level or 'default'}-coords_{args.coordinates}"
-        f"-history_{history_id}"
+        f"-history_{history_id}-maxhist_{args.max_history}"
     )
     run_name = f"{label}-erp-{model_id}-{datetime.now():%Y%m%d_%H%M%S}"
 config = EvaluationConfig(
