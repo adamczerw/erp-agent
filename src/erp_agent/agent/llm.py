@@ -72,6 +72,7 @@ def call_model(
     """Like ``vlm_call``, plus ``provider="google"``.
 
     Args:
+        temperature: Not sent to Google: Gemini 4 ignores it, so every Gemini model keeps its default.
         timeout: Seconds. For Google, the limit of one attempt (up to ``GEMINI_ATTEMPTS``).
         thinking_level: Google only, e.g. ``"low"``.
         thinking_budget: Google only, for older Gemini models (2.5).
@@ -89,7 +90,7 @@ def call_model(
     if provider == "google":
         return _call_gemini(
             prompt, images=images, system=system, model=model, max_tokens=max_tokens,
-            temperature=temperature, timeout=timeout, cost_label=cost_label, **google_only,
+            timeout=timeout, cost_label=cost_label, **google_only,
         )
     return vlm_call(
         prompt, images=images, system=system, model=model, provider=provider,
@@ -113,7 +114,6 @@ def _call_gemini(
     system: str,
     model: str,
     max_tokens: int,
-    temperature: float,
     timeout: int,
     cost_label: str,
     thinking_level: str | None,
@@ -134,7 +134,6 @@ def _call_gemini(
     config = types.GenerateContentConfig(
         system_instruction=system or None,
         max_output_tokens=max_tokens,
-        temperature=temperature,
         thinking_config=thinking,
         media_resolution=f"MEDIA_RESOLUTION_{media_resolution.upper()}" if media_resolution else None,
         http_options=types.HttpOptions(

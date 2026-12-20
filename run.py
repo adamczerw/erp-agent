@@ -53,7 +53,10 @@ parser.add_argument(
 parser.add_argument(
     "--history", default="action",
     help="erp: what each history step shows, comma-separated from observation, reasoning, action; "
-    "'none' for feedback only",
+    "'none' for no history at all",
+)
+parser.add_argument(
+    "--no-dolibarr-prompt", action="store_true", help="erp: leave out the prompt section about Dolibarr",
 )
 parser.add_argument("--max-history", type=int, default=10, help="erp: number of recent steps shown in the prompt")
 parser.add_argument(
@@ -92,7 +95,7 @@ else:
         args.model,
         provider=args.provider,
         grounded=False,
-        environment=ENVIRONMENT_DOLIBARR,
+        environment=None if args.no_dolibarr_prompt else ENVIRONMENT_DOLIBARR,
         thinking_level=args.thinking_level,
         coordinates=args.coordinates,
         history_fields=history_fields,
@@ -103,6 +106,7 @@ else:
     model_id = (
         f"{args.model}-thinking_{args.thinking_level or 'default'}-coords_{args.coordinates}"
         f"-history_{history_id}-maxhist_{args.max_history}"
+        + ("-no_dolibarr_prompt" if args.no_dolibarr_prompt else "")
     )
     run_name = f"{label}-erp-{model_id}-{datetime.now():%Y%m%d_%H%M%S}"
 run_name = args.name or run_name

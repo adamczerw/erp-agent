@@ -323,19 +323,14 @@ def test_history_leaves_out_empty_text_fields():
     assert planner._format_history().splitlines() == ["1. action: wait", "   feedback: invalid output: bad"]
 
 
-def test_empty_history_fields_show_only_feedback():
+def test_empty_history_fields_leave_out_the_history_and_feedback():
     planner = Planner("m", history_fields=[])
-    planner.record(_thought("a form", "next"))
     planner.record(_thought("a form", "next"), feedback="bad key")
-    planner.record(_thought("a form", "next"))
-    assert planner._format_history() == "2. feedback: bad key"
-
-
-def test_empty_history_fields_without_feedback_give_the_step_count():
-    planner = Planner("m", history_fields=())
-    planner.record(_thought("a form", "next"))
-    planner.record(_thought("a form", "next"))
-    assert planner._format_history() == "(2 earlier steps not shown)"
+    system, prompt = planner._build_prompt(TASK, SCREEN)
+    assert "history" not in system + prompt
+    assert "feedback" not in system + prompt
+    assert "bad key" not in prompt
+    assert "you get the task and a screenshot of the current screen" in system
 
 
 @pytest.mark.parametrize("fields", ["action", ["action", "screenshot"]])
@@ -349,7 +344,6 @@ def test_history_fields_are_validated(fields):
     (False, ["action"], ['"invalid output"'], ['"-> ..."', "grounding"]),
     (True, ["observation", "action"], ["your own observation from that step", '"-> ..."'], ["reasoning from"]),
     (True, ["observation", "reasoning"], ["your own observation and reasoning"], ['"-> ..."']),
-    (False, [], ['"feedback"'], ["your own", '"-> ..."', "grounding"]),
 ])
 def test_history_rule_matches_the_configuration(grounded, fields, present, absent):
     system, _ = Planner("m", grounded=grounded, history_fields=fields)._build_prompt(TASK, SCREEN)

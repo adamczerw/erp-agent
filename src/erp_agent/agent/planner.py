@@ -77,9 +77,8 @@ class StepRecord:
 
 SYSTEM_PROMPT = """\
 You are an ERP automation planner. You operate an ERP application through its graphical \
-user interface, one action at a time. At each step you get the task, the history of your \
-previous steps and a screenshot of the current screen ({width}x{height} pixels). Decide the \
-single next action that advances the task. A separate component executes it, and you see \
+user interface, one action at a time. At each step you get {inputs} of the current screen \
+({width}x{height} pixels). Decide the single next action that advances the task. A separate component executes it, and you see \
 the result in the next screenshot.
 
 Follow the task instruction exactly and be precise and unambiguous. Only interact with the \
@@ -163,9 +162,8 @@ option, close it, or press Escape).
 - Use the shift modifier only for Shift+Tab (previous field). Other Shift combinations \
 (e.g. Ctrl+Shift+digit, Shift+F5) may not reach the application; capital letters go \
 through type.
-{history_rule}
-- DONE: only when the screenshot shows that the task is complete, e.g. the saved record \
-with the requested values. If saving showed an error, fix it instead.
+{history_rule}- DONE: only when the screenshot shows that the task is complete, e.g. the saved \
+record with the requested values. If saving showed an error, fix it instead.
 - FAIL: only when the task cannot be completed (e.g. information it needs is missing or the \
 function doesn't exist). Explain why in "reasoning". One failed attempt is not a reason to \
 give up.
@@ -210,7 +208,8 @@ class Planner:
             keeps the model's values; ``to_pixels`` converts them.
         history_fields: What each history step shows: any of ``"observation"``,
             ``"reasoning"`` (the model's own text from that step) and ``"action"``, in that
-            order whatever the order given. Feedback is always shown. Empty: only feedback.
+            order whatever the order given, plus the step's feedback. Empty: no history at all,
+            the prompt doesn't mention it and leaves out the feedback too.
     """
 
     def __init__(
@@ -312,21 +311,26 @@ class Planner:
         action_space = ACTION_SPACE_GROUNDED if self.grounded else ACTION_SPACES_UNGROUNDED[self.coordinates]
         sections = [SYSTEM_PROMPT, self.environment, action_space, RULES]
         system = "\n".join(s for s in sections if s).format(
-            width=width, height=height, history_rule=self._history_rule()
+            width=width, height=height, history_rule=self._history_rule(),
+            inputs="the task, the history of your previous steps and a screenshot" if self.history_fields
+            else "the task and a screenshot",
         )
 
-        history = self._format_history() if self.history else "None: this is the first step."
         parts = []
         if self.demo:
             parts.append(DEMO_SECTION.format(demo=self.demo))
         parts.append(f"<task>\n{task.instruction}\n</task>")
-        parts.append(f"<history>\n{history}\n</history>")
+        if self.history_fields:
+            history = self._format_history() if self.history else "None: this is the first step."
+            parts.append(f"<history>\n{history}\n</history>")
         parts.append("The attached screenshot shows the current screen. Decide the next action.")
         parts.append(RESPONSE_FORMAT)
         return system, "\n\n".join(parts)
 
     def _history_rule(self) -> str:
-        """The rule that explains the history, matching ``history_fields`` and ``grounded``."""
+        """The rule that explains the history, matching ``history_fields`` and ``grounded``; "" without history."""
+        if not self.history_fields:
+            return ""
         rule = "- The history lists your previous steps, oldest first."
         own = [f for f in ("observation", "reasoning") if f in self.history_fields]
         if own:
@@ -342,7 +346,7 @@ class Planner:
         examples = '"invalid output", "grounding failed"' if self.grounded else '"invalid output"'
         rule += (
             f' "feedback" reports a problem with the step, such as {examples} or a key that '
-            "couldn't be pressed. Take all of it into account in your next decision."
+            "couldn't be pressed. Take all of it into account in your next decision.\n"
         )
         return rule
 
