@@ -47,7 +47,8 @@ run_once() {  # <variant> <repetition>
         set_aside "$dir"
         require_commit
         echo "== $name: started $(date '+%d.%m %H:%M')"
-        if "$PYTHON" run.py --agent erp --all --name "$name" "${ARGS[@]}" >> "$dir.log" 2>&1 && report "$dir"; then
+        if "$PYTHON" run.py --agent erp --all --name "$name" "${ARGS[@]}" 2>&1 \
+            | tee -a "$dir.log" | progress && report "$dir"; then
             return
         fi
         echo "== $name: FAILED (attempt $attempt of $ATTEMPTS), see $dir.log" >&2
@@ -60,6 +61,18 @@ run_once() {  # <variant> <repetition>
         [[ $attempt == "$ATTEMPTS" ]] || sleep "$RETRY_PAUSE_S"
     done
     exit 1
+}
+
+# Reads the log of a run, prints one line per task: "   17:02  3/13 create-product-orange: SUCCESS (11 steps)".
+progress() {
+    local line
+    while IFS= read -r line; do
+        if [[ $line =~ runner:Task\ ([0-9]+/[0-9]+):\ (.*) ]]; then
+            printf '   %(%H:%M)T  %s %s: ' -1 "${BASH_REMATCH[1]}" "${BASH_REMATCH[2]}"
+        elif [[ $line =~ Saved\ execution\ trace\ for\ task\ [^:]+:\ ([A-Z]+\ \([0-9]+\ steps) ]]; then
+            echo "${BASH_REMATCH[1]})"
+        fi
+    done
 }
 
 # Keep the data of an interrupted or broken run under another name, so that the run can start again.
@@ -95,6 +108,7 @@ PY
 
 # Every variant once, then the second repetition and so on: a change on Google's side affects all alike.
 run_test() {  # <variant>...
+    trap 'echo; echo "Stopped. The same command skips the finished runs and starts the interrupted one again."; exit 130' INT
     require_commit
     if pgrep -f "run\.py .*--agent" > /dev/null; then
         echo "Another run.py is working: runs share the desktop and the database." >&2
