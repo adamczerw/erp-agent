@@ -1,6 +1,6 @@
 {
   "task_id": "invoice-cartons-mango-riverbend",
-  "instruction": "Riverbend Supermarkets wants 3 cartons of \"Mango\". Create an invoice for them.",
+  "instruction": "Riverbend Supermarkets wants 3 cartons of \"Mango\". Create and validate an invoice for them.",
   "domain": "web",
   "initial_state_ref": "http://host.docker.internal/",
   "time_limit_steps": 40,

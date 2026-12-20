@@ -71,3 +71,12 @@ N2	store_intact	SELECT COUNT(*) FROM llx_product_stock WHERE fk_entrepot = 2 AND
 N3	order_validated	SELECT COUNT(*) FROM llx_commande WHERE rowid = 1 AND BINARY ref = 'SO2607-0001' AND fk_soc = 1 AND fk_statut = 1	1
 N3	banana_120	SELECT COUNT(*) FROM llx_commandedet WHERE fk_commande = 1 AND fk_product = 1 AND qty = 120 AND total_ht = 120.00	1
 N3	delivery_date	SELECT COUNT(*) FROM llx_commande WHERE rowid = 1 AND DATE(date_livraison) = '2027-01-15'	1
+H14	invoice_validated	SELECT COUNT(*) FROM llx_facture WHERE rowid > 2 AND fk_soc = 13 AND type = 0 AND fk_statut = 1 AND total_ht = 209.20	1
+H14	mango_48	SELECT COUNT(*) FROM llx_facturedet WHERE fk_facture > 2 AND fk_product = 13 AND qty = 48	1
+H14	cherry_30	SELECT COUNT(*) FROM llx_facturedet WHERE fk_facture > 2 AND fk_product = 8 AND qty = 30	1
+H14	grapes_40	SELECT COUNT(*) FROM llx_facturedet WHERE fk_facture > 2 AND fk_product = 10 AND qty = 40	1
+H14	no_other_lines	SELECT COUNT(*) FROM llx_facturedet WHERE fk_facture > 2	3
+H15	credit_note_validated	SELECT COUNT(*) FROM llx_facture WHERE rowid > 2 AND fk_soc = 1 AND type = 2 AND fk_facture_source = 2 AND fk_statut IN (1, 2) AND total_ttc = -4.92	1
+H15	four_bananas	SELECT COUNT(*) FROM llx_facturedet WHERE fk_facture > 2 AND fk_product = 1 AND ABS(qty) = 4 AND total_ht = -4.00	1
+H15	credit_applied	SELECT COUNT(*) FROM llx_societe_remise_except r JOIN llx_facture f ON f.rowid = r.fk_facture_source WHERE f.rowid > 2 AND f.type = 2 AND r.fk_facture = 2 AND r.amount_ttc = 4.92	1
+H15	invoice_still_open	SELECT COUNT(*) FROM llx_facture WHERE rowid = 2 AND BINARY ref = 'IN2612-0002' AND fk_statut = 1 AND paye = 0 AND total_ttc = 12.30	1

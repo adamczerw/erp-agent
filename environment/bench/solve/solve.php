@@ -29,6 +29,7 @@ require_once DOL_DOCUMENT_ROOT.'/compta/facture/class/facture.class.php';
 require_once DOL_DOCUMENT_ROOT.'/compta/paiement/class/paiement.class.php';
 require_once DOL_DOCUMENT_ROOT.'/product/class/productcustomerprice.class.php';
 require_once DOL_DOCUMENT_ROOT.'/core/lib/admin.lib.php';
+require_once DOL_DOCUMENT_ROOT.'/core/class/discount.class.php';
 
 $task = $argv[1] ?? '';
 
@@ -351,6 +352,44 @@ switch ($task) {
 		$invoice->type = Facture::TYPE_STANDARD;
 		$invoice->model_pdf = getDolGlobalString('FACTURE_ADDON_PDF');
 		validated_document($invoice, thirdparty('Riverbend Supermarkets'), array('Mango' => 3 * $packsize));
+		break;
+
+	case 'H14':
+		// Ordered 30, 28 and 40. MOQ 48, 25 and 32, packs of 12, 5 and 8: 48 (MOQ), 30 (full packs), 40 (unchanged).
+		$invoice = new Facture($db);
+		$invoice->type = Facture::TYPE_STANDARD;
+		$invoice->model_pdf = getDolGlobalString('FACTURE_ADDON_PDF');
+		validated_document($invoice, thirdparty('Green Basket Stores'), array('Mango' => 48, 'Cherry' => 30, 'Grapes' => 40));
+		break;
+
+	case 'H15':
+		// "Create credit note" on the invoice, 4 units at a negative price, validate.
+		$source = new Facture($db);
+		check($source->fetch(0, 'IN2612-0002'), $source, 'invoice IN2612-0002');
+		$credit = new Facture($db);
+		$credit->type = Facture::TYPE_CREDIT_NOTE;
+		$credit->fk_facture_source = $source->id;
+		$credit->socid = $source->socid;
+		$credit->date = dol_now();
+		$credit->model_pdf = getDolGlobalString('FACTURE_ADDON_PDF');
+		check($credit->create($user), $credit, 'create credit note');
+		$line = $source->lines[0];
+		check($credit->addline('', -$line->subprice, 4, $line->tva_tx, 0, 0, $line->fk_product), $credit, 'credit note line');
+		validate_with_pdf($credit);
+		// "Mark as credit available" on the credit note: a discount of the same amount, the credit note is closed.
+		$credit->fetch($credit->id);
+		$discount = new DiscountAbsolute($db);
+		$discount->description = '(CREDIT_NOTE)';
+		$discount->fk_soc = $discount->socid = $credit->socid;
+		$discount->fk_facture_source = $credit->id;
+		$discount->amount_ht = $discount->total_ht = -$credit->total_ht;
+		$discount->amount_tva = $discount->total_tva = -$credit->total_tva;
+		$discount->amount_ttc = $discount->total_ttc = -$credit->total_ttc;
+		$discount->tva_tx = $line->tva_tx;
+		check($discount->create($user), $discount, 'credit available');
+		check($credit->setPaid($user), $credit, 'close the credit note');
+		// On the original invoice: use the available credit to reduce the remaining amount.
+		check($discount->link_to_invoice(0, $source->id), $discount, 'apply the credit');
 		break;
 
 	case 'N1':

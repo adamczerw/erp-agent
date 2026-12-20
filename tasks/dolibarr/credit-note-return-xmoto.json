@@ -1,0 +1,43 @@
+{
+  "task_id": "credit-note-return-xmoto",
+  "instruction": "Xmoto returned 4 of the 10 units of \"Banana\" from invoice IN2612-0002. Create and validate a credit note for the returned units and apply it to that invoice, so that only the rest remains to be paid.",
+  "domain": "web",
+  "initial_state_ref": "http://host.docker.internal/",
+  "time_limit_steps": 50,
+  "raw_config": {
+    "difficulty": "hard",
+    "module": "facture",
+    "category": "procedure",
+    "key": "H15"
+  },
+  "evaluation_spec": {
+    "checks": [
+      {
+        "name": "credit_note_validated",
+        "sql": "SELECT COUNT(*) FROM llx_facture WHERE rowid > 2 AND fk_soc = 1 AND type = 2 AND fk_facture_source = 2 AND fk_statut IN (1, 2) AND total_ttc = -4.92",
+        "expected": "1"
+      },
+      {
+        "name": "four_bananas",
+        "sql": "SELECT COUNT(*) FROM llx_facturedet WHERE fk_facture > 2 AND fk_product = 1 AND ABS(qty) = 4 AND total_ht = -4.00",
+        "expected": "1"
+      },
+      {
+        "name": "credit_applied",
+        "sql": "SELECT COUNT(*) FROM llx_societe_remise_except r JOIN llx_facture f ON f.rowid = r.fk_facture_source WHERE f.rowid > 2 AND f.type = 2 AND r.fk_facture = 2 AND r.amount_ttc = 4.92",
+        "expected": "1"
+      },
+      {
+        "name": "invoice_still_open",
+        "sql": "SELECT COUNT(*) FROM llx_facture WHERE rowid = 2 AND BINARY ref = 'IN2612-0002' AND fk_statut = 1 AND paye = 0 AND total_ttc = 12.30",
+        "expected": "1"
+      }
+    ],
+    "expected_row_deltas": {
+      "llx_ecm_files": 1,
+      "llx_facture": 1,
+      "llx_facturedet": 1,
+      "llx_societe_remise_except": 1
+    }
+  }
+}

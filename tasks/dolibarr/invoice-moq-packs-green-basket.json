@@ -1,0 +1,47 @@
+{
+  "task_id": "invoice-moq-packs-green-basket",
+  "instruction": "Green Basket Stores ordered 30 units of \"Mango\", 28 units of \"Cherry\" and 40 units of \"Grapes\". Check each product's spec sheet: raise any quantity below the minimum order quantity (MOQ) to the MOQ, then round it up to full packs. Create and validate one invoice for Green Basket Stores with the resulting quantities.",
+  "domain": "web",
+  "initial_state_ref": "http://host.docker.internal/",
+  "time_limit_steps": 70,
+  "raw_config": {
+    "difficulty": "hard",
+    "module": "product+facture",
+    "category": "document",
+    "key": "H14"
+  },
+  "evaluation_spec": {
+    "checks": [
+      {
+        "name": "invoice_validated",
+        "sql": "SELECT COUNT(*) FROM llx_facture WHERE rowid > 2 AND fk_soc = 13 AND type = 0 AND fk_statut = 1 AND total_ht = 209.20",
+        "expected": "1"
+      },
+      {
+        "name": "mango_48",
+        "sql": "SELECT COUNT(*) FROM llx_facturedet WHERE fk_facture > 2 AND fk_product = 13 AND qty = 48",
+        "expected": "1"
+      },
+      {
+        "name": "cherry_30",
+        "sql": "SELECT COUNT(*) FROM llx_facturedet WHERE fk_facture > 2 AND fk_product = 8 AND qty = 30",
+        "expected": "1"
+      },
+      {
+        "name": "grapes_40",
+        "sql": "SELECT COUNT(*) FROM llx_facturedet WHERE fk_facture > 2 AND fk_product = 10 AND qty = 40",
+        "expected": "1"
+      },
+      {
+        "name": "no_other_lines",
+        "sql": "SELECT COUNT(*) FROM llx_facturedet WHERE fk_facture > 2",
+        "expected": "3"
+      }
+    ],
+    "expected_row_deltas": {
+      "llx_ecm_files": 1,
+      "llx_facture": 1,
+      "llx_facturedet": 3
+    }
+  }
+}

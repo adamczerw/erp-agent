@@ -1,6 +1,6 @@
 {
   "task_id": "invoice-moq-mango-green-basket",
-  "instruction": "Green Basket Stores ordered 20 units of \"Mango\". Check the product's minimum order quantity (MOQ). If the ordered quantity is below the MOQ, create an invoice for Green Basket Stores with the MOQ quantity; otherwise with the ordered quantity.",
+  "instruction": "Green Basket Stores ordered 20 units of \"Mango\". Check the product's minimum order quantity (MOQ). If the ordered quantity is below the MOQ, create and validate an invoice for Green Basket Stores with the MOQ quantity; otherwise with the ordered quantity.",
   "domain": "web",
   "initial_state_ref": "http://host.docker.internal/",
   "time_limit_steps": 40,
