@@ -5,6 +5,10 @@ cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
 REPETITIONS=3
 PYTHON=../.venv/bin/python
+# An outage breaks every remaining task: such a run is repeated after a pause. One or two broken tasks only give a warning.
+ATTEMPTS=3
+MAX_BROKEN=3
+RETRY_PAUSE_S=${RETRY_PAUSE_S:-600}
 # Per run (one process), overrides .env: a carbon run could reach the 10 USD set there.
 export LLM_BUDGET_USD=30
 
@@ -25,42 +29,66 @@ variant_args() {
 }
 
 run_once() {  # <variant> <repetition>
-    local name="final/$1/$2" dir="data/runs/final/$1/$2"
+    local name="final/$1/$2" dir="data/runs/final/$1/$2" attempt
     if [[ -f $dir/summary.json ]]; then
         echo "== $name: already done, skipped"
         return
     fi
-    if [[ -d $dir ]]; then  # no summary: the run was interrupted
-        mv "$dir" "$dir.interrupted-$(date +%Y%m%d_%H%M%S)"
-        echo "== $name: interrupted earlier, kept under a new name and started again"
-    fi
     variant_args "$1"
     mkdir -p "data/runs/final/$1"
-    echo "== $name: started $(date +%H:%M)"
-    if ! "$PYTHON" run.py --agent erp --all --name "$name" "${ARGS[@]}" > "$dir.log" 2>&1; then
-        echo "== $name: FAILED, see $dir.log" >&2
-        tail -5 "$dir.log" >&2
+    for attempt in $(seq "$ATTEMPTS"); do
+        set_aside "$dir"
+        require_commit
+        echo "== $name: started $(date '+%d.%m %H:%M')"
+        if "$PYTHON" run.py --agent erp --all --name "$name" "${ARGS[@]}" >> "$dir.log" 2>&1 && report "$dir"; then
+            return
+        fi
+        echo "== $name: FAILED (attempt $attempt of $ATTEMPTS), see $dir.log" >&2
+        tail -3 "$dir.log" >&2
+        set_aside "$dir"
+        if grep -q BudgetExceeded "$dir.log"; then
+            echo "LLM_BUDGET_USD reached" >&2
+            exit 1
+        fi
+        [[ $attempt == "$ATTEMPTS" ]] || sleep "$RETRY_PAUSE_S"
+    done
+    exit 1
+}
+
+# Keep the data of an interrupted or broken run under another name, so that the run can start again.
+set_aside() {  # <run directory>
+    if [[ -d $1 ]]; then
+        mv "$1" "$1.interrupted-$(date +%Y%m%d_%H%M%S)"
+        echo "== $1: incomplete, set aside"
+    fi
+}
+
+require_commit() {
+    if [[ -n $(git status --porcelain) ]]; then
+        echo "Commit first: the saved commit must be the exact code." >&2
         exit 1
     fi
-    "$PYTHON" - "$dir" <<'PY'
+}
+
+# Result and cost of a run. Fails when the environment or the API broke in MAX_BROKEN tasks or more.
+report() {  # <run directory>
+    "$PYTHON" - "$1" "$MAX_BROKEN" <<'PY'
 import json, sys
 from pathlib import Path
-run = Path(sys.argv[1])
+run, max_broken = Path(sys.argv[1]), int(sys.argv[2])
 summary = json.loads((run / "summary.json").read_text())
 cost = sum(json.loads(p.read_text())["cost_usd"] for p in run.glob("tasks/*/usage.json"))
 print(f"   {summary['num_success']}/{summary['num_tasks']} tasks succeeded, {cost:.2f} USD")
 broken = [t["task_id"] for t in summary["tasks"] if t["error_type"] in ("infrastructure", "evaluation")]
 if broken:
-    print(f"   WARNING: repeat these, the environment or the API failed: {', '.join(broken)}")
+    print(f"   WARNING: the environment or the API failed in: {', '.join(broken)}")
+sys.exit(len(broken) >= max_broken)
 PY
 }
 
 # Every variant once, then the second and third repetition: a change on Google's side affects all alike.
 run_test() {  # <variant>...
-    if [[ -n $(git status --porcelain) ]]; then
-        echo "Commit first: the saved commit must be the exact code." >&2
-        exit 1
-    fi
+    require_commit
     if pgrep -f "run\.py .*--agent" > /dev/null; then
         echo "Another run.py is working: runs share the desktop and the database." >&2
         exit 1
