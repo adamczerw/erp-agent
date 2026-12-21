@@ -30,6 +30,7 @@ variant_args() {
         flash-lite-medium)   ARGS=(--model gemini-3.5-flash-lite --thinking-level medium "${FULL_HISTORY[@]}") ;;
         carbon-medium)       ARGS=(--model gemini-4-carbon       --thinking-level medium "${FULL_HISTORY[@]}") ;;
         no-history)          ARGS=(--model gemini-4-hydrogen     --thinking-level medium --history none) ;;
+        actions-only)        ARGS=(--model gemini-4-hydrogen     --thinking-level medium --history action --max-history 70) ;;
         no-dolibarr-prompt)  ARGS=(--model gemini-4-hydrogen     --thinking-level medium "${FULL_HISTORY[@]}" --no-dolibarr-prompt) ;;
         *) echo "unknown variant: $1" >&2; exit 1 ;;
     esac
